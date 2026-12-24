@@ -3,6 +3,11 @@ export const streamPath = "/live.mp3";
 export const schedulePath = "/api/schedule";
 export const shoutoutsPath = "/api/shoutouts";
 export const votesPath = "/api/votes";
+/**
+ * Hearts and shares from the app: `{ title, kind, count, voter }`, for what is
+ * on air now or was just before.
+ */
+export const reactionsPath = "/api/reactions";
 
 /** Longest Studio take, in seconds, that the API records and the station plays. */
 export const MAX_TAKE_SECONDS = 480;

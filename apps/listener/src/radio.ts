@@ -374,6 +374,9 @@ export function talkingNow(station: Station) {
   return talk ? talk[1]!.replaceAll(" + ", " & ") : null;
 }
 
+/** Talks after a song have a subject, so listeners can like them too. */
+export const isTalk = (title: string) => /\s·\sAfter-song RJ$/i.test(title);
+
 export function describeStation(station: Station) {
   const show = station.live ? station.currentShow : null;
   const track = station.live ? station.currentTrack : null;

@@ -120,13 +120,15 @@ const makeStyles = (theme: Theme) =>
     },
     hostWords: { flexShrink: 1, gap: 2, marginLeft: 4 },
     chai: { flexGrow: 1, width: "100%", marginBottom: 12 },
-    // As tall as there is room, with the picture's own shape.
+    // Stands at the foot of the free room, with the picture's own shape.
     chaiPicture: {
       position: "absolute",
-      top: 0,
       bottom: 0,
       aspectRatio: 634 / 742,
       alignSelf: "center",
+    },
+    chaiMoving: {
+      ...StyleSheet.absoluteFill,
       transformOrigin: ["50%", "100%", 0],
     },
     chaiPart: { ...StyleSheet.absoluteFill, width: "100%", height: "100%" },

@@ -1,8 +1,10 @@
 import {
   parseShoutout,
+  reactionsPath,
   shoutoutsPath,
   votesPath,
 } from "@radio/station-contract";
+import { isTalk } from "./radio.ts";
 
 export type Vote = "up" | "down";
 export const kinds = ["Song request", "Dedication", "Feedback"] as const;
@@ -36,6 +38,10 @@ interface Dependencies {
 const ASK_MS = 45_000;
 const FORGET_MS = 3 * 86_400_000;
 const MOST_VOTES = 200;
+/** Hearts travel together, this long after the last tap. */
+const HEARTS_REST_MS = 2500;
+/** The same hosts talk again after a song; that is another talk. */
+const SAME_TALK_MS = 150_000;
 
 /** The website's feedback form uses the same mailbox and the same limits. */
 export function messageBody({ kind, message, name, city, song }: Draft) {
@@ -80,14 +86,43 @@ export function createSay({
     return made;
   }
 
-  const voteFor = (title: string) =>
-    votes.find(([song]) => song === title)?.[1] ?? null;
+  let talk = { title: "", vote: null as Vote | null, at: 0 };
+
+  const voteFor = (title: string) => {
+    if (!isTalk(title))
+      return votes.find(([song]) => song === title)?.[1] ?? null;
+    const same = talk.title === title && now() - talk.at < SAME_TALK_MS;
+    return same ? talk.vote : null;
+  };
 
   function remember(title: string, vote: Vote | null) {
+    if (isTalk(title)) {
+      talk = { title, vote, at: now() };
+      return;
+    }
     votes = votes.filter(([song]) => song !== title);
     if (vote) votes = [...votes, [title, vote] as [string, Vote]];
     votes = votes.slice(-MOST_VOTES);
     save("votes", JSON.stringify(votes));
+  }
+
+  let hearts = { title: "", count: 0, at: 0 };
+
+  // A lost heart is no harm, so nothing waits for these.
+  const react = (title: string, kind: "heart" | "share", count = 1) =>
+    void request(reactionsPath, { title, kind, count, voter: phone() }).catch(
+      () => {},
+    );
+
+  function sendHearts() {
+    if (hearts.count) react(hearts.title, "heart", Math.min(50, hearts.count));
+    hearts = { title: "", count: 0, at: 0 };
+  }
+
+  /** A tap on Singing chai while something is on air. */
+  function heart(title: string) {
+    if (hearts.title !== title) sendHearts();
+    hearts = { title, count: hearts.count + 1, at: now() };
   }
 
   /** Pressing the same thumb again takes the vote back. */
@@ -119,6 +154,7 @@ export function createSay({
   /** Called every second or so; asks only while a message is waiting. */
   async function check() {
     const at = now();
+    if (hearts.count && at - hearts.at >= HEARTS_REST_MS) sendHearts();
     if (!sent.length || asking || at < nextAskAt) return;
     asking = true;
     nextAskAt = at + ASK_MS;
@@ -149,5 +185,7 @@ export function createSay({
     asking = false;
   }
 
-  return { voteFor, vote, send, check };
+  const share = (title: string) => react(title, "share");
+
+  return { voteFor, vote, heart, share, send, check };
 }

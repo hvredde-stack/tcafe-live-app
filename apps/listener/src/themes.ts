@@ -1,7 +1,7 @@
 /**
  * The website's themes, in its order: apps/web/app.js and styles.css. The app
  * has plain colours where the website has photos: `sky` from top to bottom and
- * `glow` behind Singing chai.
+ * `glow` behind Singing chai. `air` is the scene's sky, from top to hills.
  */
 export const themes = [
   {
@@ -26,6 +26,7 @@ export const themes = [
     playInk: "#341522",
     sky: ["#5a2340", "#2b1230", "#170b18"],
     glow: "#f07a4a",
+    air: ["#43204f", "#f0835a"],
   },
   {
     id: "midnight",
@@ -49,6 +50,7 @@ export const themes = [
     playInk: "#14193c",
     sky: ["#15234e", "#0c1533", "#070a18"],
     glow: "#4a74cf",
+    air: ["#0a1030", "#3150a6"],
   },
   {
     id: "chai",
@@ -72,6 +74,7 @@ export const themes = [
     playInk: "#fffaf5",
     sky: ["#fffaf2", "#fdf3e6", "#fbead6"],
     glow: "#ffc987",
+    air: ["#8dcff3", "#fff0cf"],
   },
 ] as const;
 

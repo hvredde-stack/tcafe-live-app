@@ -17,7 +17,11 @@ import { createServer } from "node:http";
 const port = Number(process.env.PORT ?? 8099);
 const songs = [
   { title: "సామజవరగమన", artist: "పరీక్ష గాయకుడు" },
-  { title: "Test Tone In A Major", artist: "The Oscillators" },
+  {
+    title: "Test Tone In A Major",
+    artist: "The Oscillators",
+    album: "Test Film",
+  },
   { title: "క్షణం క్షణం ప్రేమ స్వర్గం", artist: null },
   { title: "Gowri + Obulesu · After-song RJ", artist: null },
 ];
@@ -123,11 +127,11 @@ createServer((request, response) => {
         { name: "Mumbai", lat: 19.08, lon: 72.88, share: 0.1 },
       ],
     });
-  if (url.pathname === "/api/votes") {
+  if (url.pathname === "/api/votes" || url.pathname === "/api/reactions") {
     let body = "";
     request.on("data", (chunk) => (body += chunk));
     return request.on("end", () => {
-      note(`vote ${body}`);
+      note(`${url.pathname} ${body}`);
       response.writeHead(state.api ? 200 : 400).end("{}");
     });
   }
@@ -153,8 +157,8 @@ createServer((request, response) => {
 
 function asTrack(song) {
   return {
-    ...song,
     album: null,
+    ...song,
     artworkUrl: null,
     startedAt: null,
     durationSeconds: null,

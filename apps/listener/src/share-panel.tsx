@@ -17,20 +17,22 @@ import type { Song } from "./story-card";
 export function SharePanel({
   open,
   onClose,
+  onShared,
   song,
 }: {
   open: boolean;
+  onShared: () => void;
   onClose: () => void;
   song: Song;
 }) {
   return (
     <Sheet title="Share" open={open} onClose={onClose}>
-      <Card song={song} />
+      <Card song={song} onShared={onShared} />
     </Sheet>
   );
 }
 
-function Card({ song }: { song: Song }) {
+function Card({ song, onShared }: { song: Song; onShared: () => void }) {
   const { styles } = useContext(Look);
   const { height } = useWindowDimensions();
   // Stories are 9 by 16.
@@ -49,6 +51,7 @@ function Card({ song }: { song: Song }) {
         ...{ format: "png", width: 1080, height: 1920 },
       });
       await shareAsync(picture, { mimeType: "image/png", UTI: "public.png" });
+      onShared();
     } catch {
       setProblem("The picture could not be made. You can share the link.");
     }
@@ -81,7 +84,10 @@ function Card({ song }: { song: Song }) {
         onPress={() =>
           void Share.share({
             message: `Listening to ${shown.title} on TCafe Live Telugu Radio! https://${website}`,
-          }).catch(() => {})
+          }).then(
+            ({ action }) => action === Share.sharedAction && onShared(),
+            () => {},
+          )
         }
         style={styles.second}
       >

@@ -45,6 +45,7 @@ import {
   createRadio,
   describeStation,
   progressAt,
+  isTalk,
   talkingNow,
 } from "./radio";
 import type { Clock, RadioView } from "./radio";
@@ -53,13 +54,14 @@ import { createListening } from "./listening";
 import { MapPanel } from "./map-panel";
 import { useMotion } from "./motion";
 import { moodFor } from "./mood";
+import { Scene } from "./scene";
+import type { Touch } from "./scene";
 import { SharePanel } from "./share-panel";
 import { Look, looks, THUMB, Words } from "./look";
 import { createSay } from "./say";
 import type { Vote } from "./say";
 import { SayPanel } from "./say-panel";
 import { SingingChai } from "./singing-chai";
-import { Sky } from "./sky";
 import { themeAfter, themeNamed } from "./themes";
 import { levelAt, muteTarget, nudged, volumeReported } from "./volume";
 import type { Volume } from "./volume";
@@ -255,20 +257,24 @@ function Screen({ onTheme }: { onTheme: () => void }) {
     view.wanted &&
     (view.signal === "connecting" || view.signal === "reconnecting");
   const notice = noticeFor(view);
-  // Votes go by the station's own name for the song, and not for talks.
-  const song =
-    view.station?.live && !talkingNow(view.station)
-      ? view.station.currentTrack?.title
-      : null;
+  // Reactions go by the station's own name for what is on air.
+  const onAir = view.station?.live ? view.station.currentTrack?.title : null;
+  const talking = Boolean(view.station && talkingNow(view.station));
+  const song = talking ? null : onAir;
+  const opinion = onAir && (!talking || isTalk(onAir)) ? onAir : null;
   const liked = useSyncExternalStore(voted.watch, () =>
     song && say.voteFor(song) === "up" ? song : null,
   );
+
+  // Where Singing chai stands on the page, once it is laid out.
+  const [room, setRoom] = useState({ top: 0, feet: height * 0.42 });
+  const [touch, setTouch] = useState<Touch | null>(null);
 
   const hosts = facesOf(info?.host ?? "");
   const beside = { textAlign: hosts.length ? "left" : "center" } as const;
   return (
     <View style={styles.page}>
-      <Sky />
+      <Scene feet={room.top + room.feet} touch={touch} />
 
       <View style={[styles.header, { paddingTop: insets.top + 12 }]}>
         <Image source={logo} style={styles.logo} accessible={false} />
@@ -304,6 +310,9 @@ function Screen({ onTheme }: { onTheme: () => void }) {
 
       <ScrollView
         style={styles.scroll}
+        onLayout={({ nativeEvent: { layout } }) =>
+          setRoom((old) => ({ ...old, top: layout.y }))
+        }
         contentContainerStyle={[
           styles.stage,
           { paddingBottom: Math.max(insets.bottom + 4, 16) },
@@ -314,6 +323,11 @@ function Screen({ onTheme }: { onTheme: () => void }) {
           mood={moodFor(view, badge.heard)}
           small={small}
           cheer={liked}
+          onHeart={() => opinion && say.heart(opinion)}
+          onFeet={(feet) => setRoom((old) => ({ ...old, feet }))}
+          onSky={({ nativeEvent: { pageX, pageY } }) =>
+            setTouch((old) => ({ id: (old?.id ?? 0) + 1, x: pageX, y: pageY }))
+          }
         />
         <View style={styles.showRow}>
           <View
@@ -382,7 +396,12 @@ function Screen({ onTheme }: { onTheme: () => void }) {
         ) : null}
 
         <View style={[styles.transport, small && styles.transportSmall]}>
-          <Thumb key={`down ${song}`} song={song} vote="down" />
+          <Thumb
+            key={`down ${opinion}`}
+            song={opinion}
+            talk={talking}
+            vote="down"
+          />
           <View>
             <Glow on={badge.heard} />
             <PlayButton
@@ -391,7 +410,12 @@ function Screen({ onTheme }: { onTheme: () => void }) {
               onPress={() => (view.wanted ? radio.pause() : radio.play())}
             />
           </View>
-          <Thumb key={`up ${song}`} song={song} vote="up" />
+          <Thumb
+            key={`up ${opinion}`}
+            song={opinion}
+            talk={talking}
+            vote="up"
+          />
         </View>
         {Platform.OS === "ios" ? <PhoneSound /> : <VolumeBar volume={volume} />}
         <View style={styles.dock}>
@@ -419,6 +443,7 @@ function Screen({ onTheme }: { onTheme: () => void }) {
 
       <SharePanel
         open={shareOpen}
+        onShared={() => opinion && say.share(opinion)}
         onClose={() => setShareOpen(false)}
         song={{
           ...{ title, artist: info?.artist ?? "" },
@@ -712,7 +737,15 @@ const thumbs = {
 };
 
 /** Like or dislike the song on air. Keyed by song, so each starts fresh. */
-function Thumb({ song, vote }: { song?: string | null; vote: Vote }) {
+function Thumb({
+  song,
+  vote,
+  talk,
+}: {
+  song: string | null;
+  vote: Vote;
+  talk: boolean;
+}) {
   const { theme, styles } = useContext(Look);
   const chosen = useSyncExternalStore(
     voted.watch,
@@ -736,9 +769,7 @@ function Thumb({ song, vote }: { song?: string | null; vote: Vote }) {
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={
-        vote === "up" ? "I like this song" : "I don’t like this song"
-      }
+      accessibilityLabel={`${vote === "up" ? "I like" : "I don’t like"} this ${talk ? "talk" : "song"}`}
       accessibilityState={{ selected: chosen, disabled: !song }}
       disabled={!song}
       onPress={press}
