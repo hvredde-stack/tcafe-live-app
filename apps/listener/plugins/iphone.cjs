@@ -13,6 +13,7 @@ const {
   withEntitlementsPlist,
   withInfoPlist,
   withPodfile,
+  withXcodeProject,
 } = require("expo/config-plugins");
 
 const change = (text, from, to, what) => {
@@ -166,5 +167,32 @@ const withRelease = (config) =>
     },
   ]);
 
+// For TestFlight, GitHub's Mac signs with a profile made beforehand. Only the
+// app itself: the packages cannot have one.
+const { APPLE_TEAM, APPLE_PROFILE, BUILD_NUMBER } = process.env;
+function sign(project) {
+  const all = Object.values(project.pbxXCBuildConfigurationSection());
+  for (const { buildSettings } of all) {
+    if (!buildSettings?.PRODUCT_BUNDLE_IDENTIFIER) continue;
+    Object.assign(buildSettings, {
+      CODE_SIGN_STYLE: "Manual",
+      DEVELOPMENT_TEAM: APPLE_TEAM,
+      PROVISIONING_PROFILE_SPECIFIER: `"${APPLE_PROFILE}"`,
+      CODE_SIGN_IDENTITY: '"Apple Distribution"',
+      '"CODE_SIGN_IDENTITY[sdk=iphoneos*]"': '"Apple Distribution"',
+    });
+  }
+}
+
+const withSignature = (config) => {
+  if (BUILD_NUMBER) config.ios.buildNumber = BUILD_NUMBER;
+  if (!APPLE_TEAM || !APPLE_PROFILE) return config;
+  return withXcodeProject(config, (config) => {
+    sign(config.modResults);
+    return config;
+  });
+};
+
 module.exports = (config) =>
-  withRelease(withPods(withCarPlay(withScene(config))));
+  withSignature(withRelease(withPods(withCarPlay(withScene(config)))));
+module.exports.sign = sign;
