@@ -1,0 +1,11 @@
+node_modules/
+.expo/
+/apps/listener/ios/
+/apps/listener/android/
+build/
+.env*
+*.jks
+*.keystore
+*.p12
+*.p8
+*.mobileprovision

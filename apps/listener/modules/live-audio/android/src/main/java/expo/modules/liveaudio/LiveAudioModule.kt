@@ -1,0 +1,83 @@
+package expo.modules.liveaudio
+
+import android.content.ComponentName
+import android.content.Context
+import androidx.core.os.bundleOf
+import androidx.media3.session.MediaController
+import androidx.media3.session.SessionToken
+import com.google.common.util.concurrent.ListenableFuture
+import expo.modules.kotlin.exception.Exceptions
+import expo.modules.kotlin.functions.Queues
+import expo.modules.kotlin.modules.Module
+import expo.modules.kotlin.modules.ModuleDefinition
+import kotlinx.coroutines.launch
+
+class LiveAudioModule : Module() {
+  private val context: Context
+    get() = appContext.reactContext ?: throw Exceptions.ReactContextLost()
+
+  /** Being connected is what makes Android start [LiveAudioService]. */
+  private var controller: ListenableFuture<MediaController>? = null
+
+  private var volume: PhoneVolume? = null
+
+  private val watcher = object : LivePlayer.Watcher {
+    override fun changed(snapshot: Map<String, Any?>) =
+      sendEvent("onChange", bundleOf(*snapshot.toList().toTypedArray()))
+
+    override fun online() = sendEvent("onOnline", bundleOf())
+  }
+
+  private fun settings() = context.getSharedPreferences("live-audio", Context.MODE_PRIVATE)
+
+  private fun player() = LivePlayer.get(context)
+
+  private fun onMain(block: () -> Unit) {
+    appContext.mainQueue.launch { block() }
+  }
+
+  override fun definition() = ModuleDefinition {
+    Name("LiveAudio")
+    Events("onChange", "onOnline", "onVolume")
+
+    OnCreate {
+      volume = PhoneVolume(context.applicationContext) {
+        volume?.let { sendEvent("onVolume", bundleOf("level" to it.level)) }
+      }
+      onMain {
+        player().watcher = watcher
+        controller = MediaController.Builder(
+          context, SessionToken(context, ComponentName(context, LiveAudioService::class.java))
+        ).buildAsync()
+      }
+    }
+
+    OnDestroy {
+      volume?.release()
+      volume = null
+      onMain {
+        val player = LivePlayer.get(context)
+        if (player.watcher === watcher) player.watcher = null
+        controller?.let { MediaController.releaseFuture(it) }
+        controller = null
+      }
+    }
+
+    Function("volume") { volume?.level ?: 0.0 }
+    Function("setVolume") { level: Double -> volume?.level = level }
+
+    Function("savedTheme") { settings().getString("theme", null) }
+    Function("saveTheme") { id: String -> settings().edit().putString("theme", id).apply() }
+
+    AsyncFunction("current") { player().snapshot() }.runOnQueue(Queues.MAIN)
+
+    Function("play") { url: String -> onMain { player().play(url) } }
+    Function("pause") { onMain { player().pause("listener") } }
+    Function("reconnect") { url: String, connection: Int ->
+      onMain { player().reconnect(url, connection) }
+    }
+    Function("setNowPlaying") { title: String, artist: String, show: String ->
+      onMain { player().describe(title, artist, show) }
+    }
+  }
+}

@@ -1,0 +1,68 @@
+{
+  "expo": {
+    "name": "TCafe Live",
+    "slug": "live-radio",
+    "scheme": "live-radio",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "dark",
+    "backgroundColor": "#1a1020",
+    "icon": "./assets/icon.png",
+    "web": {
+      "bundler": "metro",
+      "name": "TCafe Live",
+      "shortName": "TCafe Live",
+      "themeColor": "#211f1e",
+      "backgroundColor": "#211f1e",
+      "description": "24/7 Telugu Internet Radio — instant web listening and installable app."
+    },
+    "android": {
+      "package": "org.liveradio.listener",
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/icon-foreground.png",
+        "backgroundColor": "#fffcf7"
+      },
+      "blockedPermissions": [
+        "android.permission.READ_EXTERNAL_STORAGE",
+        "android.permission.WRITE_EXTERNAL_STORAGE",
+        "android.permission.SYSTEM_ALERT_WINDOW",
+        "android.permission.VIBRATE"
+      ]
+    },
+    "ios": {
+      "bundleIdentifier": "org.liveradio.listener",
+      "infoPlist": { "UIBackgroundModes": ["audio"] },
+      "config": { "usesNonExemptEncryption": false },
+      "privacyManifests": {
+        "NSPrivacyAccessedAPITypes": [
+          {
+            "NSPrivacyAccessedAPIType": "NSPrivacyAccessedAPICategoryUserDefaults",
+            "NSPrivacyAccessedAPITypeReasons": ["CA92.1"]
+          }
+        ]
+      }
+    },
+    "plugins": [
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/splash.png",
+          "imageWidth": 220,
+          "backgroundColor": "#1a1020"
+        }
+      ],
+      [
+        "expo-font",
+        {
+          "fonts": [
+            "./assets/fonts/Outfit_700Bold.ttf",
+            "./assets/fonts/Outfit_800ExtraBold.ttf",
+            "./assets/fonts/PlusJakartaSans_500Medium.ttf",
+            "./assets/fonts/PlusJakartaSans_600SemiBold.ttf",
+            "./assets/fonts/PlusJakartaSans_700Bold.ttf"
+          ]
+        }
+      ]
+    ]
+  }
+}

@@ -1,0 +1,117 @@
+// A pretend station for the emulator: generated tones and made-up songs, so
+// testing never counts as a listener on the real station. Needs ffmpeg.
+//   node tests/station.mjs
+// Change what it does while the app runs:
+//   curl "http://127.0.0.1:8099/set?live=false"     off air (true: back)
+//   curl "http://127.0.0.1:8099/set?stream=cut"     drop and refuse listeners
+//   curl "http://127.0.0.1:8099/set?stream=silent"  stay connected, send nothing
+//   curl "http://127.0.0.1:8099/set?stream=ok"      play again
+//   curl "http://127.0.0.1:8099/set?api=false"      status fails, sound goes on
+//   curl "http://127.0.0.1:8099/set?song=1"         pick a song
+//   curl "http://127.0.0.1:8099/log"                what the app asked for
+import { spawn } from "node:child_process";
+import { createServer } from "node:http";
+
+const port = Number(process.env.PORT ?? 8099);
+const songs = [
+  { title: "సామజవరగమన", artist: "పరీక్ష గాయకుడు" },
+  { title: "Test Tone In A Major", artist: "The Oscillators" },
+  { title: "క్షణం క్షణం ప్రేమ స్వర్గం", artist: null },
+];
+const state = { live: true, stream: "ok", api: true, song: 0 };
+const listeners = new Set();
+const log = [];
+const note = (text) =>
+  log.push(`${new Date().toISOString().slice(11, 23)} ${text}`);
+const started = Date.now();
+let recent = [];
+
+const encoder = spawn(
+  "ffmpeg",
+  [
+    ...["-hide_banner", "-loglevel", "error", "-re", "-f", "lavfi", "-i"],
+    "sine=frequency=440:beep_factor=2:sample_rate=48000",
+    ...["-af", "volume=0.3", "-b:a", "128k", "-f", "mp3", "pipe:1"],
+  ],
+  { stdio: ["ignore", "pipe", "inherit"] },
+);
+encoder.stdout.on("data", (chunk) => {
+  recent = [...recent, chunk].slice(-24);
+  if (state.stream === "ok")
+    for (const response of listeners) response.write(chunk);
+});
+
+createServer((request, response) => {
+  const url = new URL(request.url, "http://localhost");
+  if (url.pathname === "/live.mp3") {
+    if (state.stream === "cut" || !state.live) {
+      note("stream refused");
+      return response.writeHead(503).end();
+    }
+    note(`stream opened ${url.search}`);
+    response.writeHead(200, { "Content-Type": "audio/mpeg" });
+    if (state.stream === "ok")
+      for (const chunk of recent) response.write(chunk);
+    listeners.add(response);
+    return response.on("close", () => {
+      listeners.delete(response);
+      note("stream closed");
+    });
+  }
+  if (url.pathname === "/api/station") {
+    if (!state.api) return response.writeHead(503).end();
+    const track = { ...songs[state.song], album: null, durationSeconds: null };
+    return json(response, {
+      name: "TCafe Live",
+      live: state.live,
+      track: track.title,
+      streamUrl: `http://${request.headers.host}/live.mp3`,
+      hlsUrl: null,
+      listeners: listeners.size,
+      currentTrack: track,
+      recentTracks: [],
+      currentShow: {
+        id: "test",
+        title: "Test Show · East Coast",
+        description: "",
+        hostName: "RJ Test (AI)",
+        daysOfWeek: [1],
+        startTime: "00:00",
+        endTime: "23:59",
+        timezone: "America/New_York",
+      },
+      updatedAt: new Date().toISOString(),
+      playback: {
+        id: 1,
+        positionSeconds: ((Date.now() - started) / 1000) % 180,
+        durationSeconds: 180,
+      },
+    });
+  }
+  if (url.pathname === "/set") {
+    for (const [key, value] of url.searchParams)
+      state[key] =
+        key === "song"
+          ? Number(value)
+          : key === "stream"
+            ? value
+            : value === "true";
+    note(`set ${url.search}`);
+    if (state.stream === "cut" || !state.live)
+      for (const listener of listeners) listener.destroy();
+    return json(response, state);
+  }
+  if (url.pathname === "/log")
+    return json(response, { state, listeners: listeners.size, log });
+  response.writeHead(404).end();
+}).listen(port, "127.0.0.1", () =>
+  console.log(`Test station on http://127.0.0.1:${port}`),
+);
+
+function json(response, value) {
+  response.writeHead(200, { "Content-Type": "application/json" });
+  response.end(JSON.stringify(value, null, 1));
+}
+process.on("exit", () => encoder.kill());
+for (const signal of ["SIGINT", "SIGTERM"])
+  process.on(signal, () => process.exit());

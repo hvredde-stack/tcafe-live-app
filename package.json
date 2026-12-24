@@ -1,0 +1,16 @@
+{
+  "name": "tcafe-live-app",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "apps/listener",
+    "packages/station-contract"
+  ],
+  "engines": {
+    "node": ">=24 <25"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "typescript": "~5.9.2"
+  }
+}

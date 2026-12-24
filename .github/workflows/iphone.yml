@@ -1,0 +1,62 @@
+# Builds the iPhone app on GitHub's Mac, opens it in a simulator and keeps a
+# picture. It runs in the public project, where Mac minutes are free.
+name: iPhone app
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: iphone-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: apps/listener
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+      - run: npm ci
+        working-directory: .
+      - run: npm run typecheck
+      - run: npx expo prebuild --platform ios --no-install
+      - run: pod install
+        working-directory: apps/listener/ios
+      - name: Build for the simulator
+        run: |
+          set -o pipefail
+          workspace=$(ls -d ios/*.xcworkspace)
+          xcodebuild -workspace "$workspace" -scheme "$(basename "$workspace" .xcworkspace)" \
+            -configuration Release -sdk iphonesimulator -arch arm64 \
+            -derivedDataPath build CODE_SIGNING_ALLOWED=NO build \
+            > "$RUNNER_TEMP/xcodebuild.log" 2>&1 \
+            || { grep -E "error:|LiveAudio.*warning:" "$RUNNER_TEMP/xcodebuild.log" | sort -u | head -60; tail -30 "$RUNNER_TEMP/xcodebuild.log"; exit 1; }
+          grep -E "LiveAudio.*warning:" "$RUNNER_TEMP/xcodebuild.log" | sort -u || true
+      - name: Open it and take a picture
+        run: |
+          phone=$(xcrun simctl list devices available | grep -oE "iPhone 1[67][^(]*\([0-9A-F-]{36}\)" | head -1 | grep -oE "[0-9A-F-]{36}")
+          xcrun simctl bootstatus "$phone" -b
+          xcrun simctl install "$phone" "$(ls -d build/Build/Products/Release-iphonesimulator/*.app | head -1)"
+          xcrun simctl launch "$phone" org.liveradio.listener
+          sleep 20
+          # Fails when the app has closed by itself.
+          xcrun simctl spawn "$phone" launchctl list | grep org.liveradio.listener
+          xcrun simctl io "$phone" screenshot "$RUNNER_TEMP/iphone.png"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: iphone-app
+          path: |
+            ${{ runner.temp }}/iphone.png
+            ${{ runner.temp }}/xcodebuild.log
+          if-no-files-found: ignore
