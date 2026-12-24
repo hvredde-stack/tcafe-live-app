@@ -1,4 +1,8 @@
-/** The website's themes, in its order: apps/web/app.js and styles.css. */
+/**
+ * The website's themes, in its order: apps/web/app.js and styles.css. The app
+ * has plain colours where the website has photos: `sky` from top to bottom and
+ * `glow` behind Singing chai.
+ */
 export const themes = [
   {
     id: "sunset",
@@ -20,15 +24,8 @@ export const themes = [
     empty: "rgba(255,255,255,0.22)",
     play: ["#fffaf4", "#ffd7b0", "#ffb69e"],
     playInk: "#341522",
-    shadow: { y: 2, blur: 16, color: "rgba(8, 5, 16, 0.48)" },
-    scrim: [
-      [0, "#0e0916", 0.46],
-      [0.22, "#0e0916", 0],
-      [0.28, "#0e0816", 0],
-      [0.42, "#0e0816", 0.7],
-      [0.56, "#0b0712", 0.92],
-      [1, "#09050f", 0.97],
-    ],
+    sky: ["#5a2340", "#2b1230", "#170b18"],
+    glow: "#f07a4a",
   },
   {
     id: "midnight",
@@ -50,15 +47,8 @@ export const themes = [
     empty: "rgba(255,255,255,0.2)",
     play: ["#ffffff", "#cae8ff", "#d7bbff"],
     playInk: "#14193c",
-    shadow: { y: 2, blur: 16, color: "rgba(8, 5, 16, 0.48)" },
-    scrim: [
-      [0, "#060b20", 0.48],
-      [0.22, "#060b20", 0],
-      [0.28, "#050818", 0],
-      [0.42, "#050818", 0.7],
-      [0.56, "#040714", 0.92],
-      [1, "#040714", 0.97],
-    ],
+    sky: ["#15234e", "#0c1533", "#070a18"],
+    glow: "#4a74cf",
   },
   {
     id: "chai",
@@ -80,15 +70,8 @@ export const themes = [
     empty: "rgba(68,34,16,0.16)",
     play: ["#ff9e3b", "#ec4e3b", "#d43878"],
     playInk: "#fffaf5",
-    shadow: { y: 1, blur: 10, color: "rgba(255, 246, 236, 0.72)" },
-    scrim: [
-      [0, "#fff8ee", 0.56],
-      [0.22, "#fff8ee", 0],
-      [0.28, "#fef2e2", 0],
-      [0.42, "#fef2e2", 0.8],
-      [0.56, "#fdefde", 0.95],
-      [1, "#fceddb", 0.98],
-    ],
+    sky: ["#fffaf2", "#fdf3e6", "#fbead6"],
+    glow: "#ffc987",
   },
 ] as const;
 
@@ -101,17 +84,4 @@ export function themeNamed(id: string | null): Theme {
 
 export function themeAfter(theme: Theme): Theme {
   return themes[(themes.indexOf(theme) + 1) % themes.length];
-}
-
-/**
- * On a short screen or with large text the words start higher, over the bright
- * part of the picture, so the shading starts higher too.
- */
-export function shadeFor(theme: Theme, small: boolean) {
-  return theme.scrim.map(([offset, color, opacity], index) => ({
-    offset:
-      small && index > 1 && offset < 1 ? Math.max(0.22, offset - 0.12) : offset,
-    color,
-    opacity,
-  }));
 }

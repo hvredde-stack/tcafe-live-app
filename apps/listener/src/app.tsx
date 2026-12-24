@@ -7,7 +7,6 @@ import {
 } from "react";
 import type { ReactNode } from "react";
 import {
-  AccessibilityInfo,
   Animated,
   AppState,
   Easing,
@@ -17,7 +16,6 @@ import {
   Platform,
   Pressable,
   ScrollView,
-  StyleSheet,
   Text,
   useWindowDimensions,
   View,
@@ -38,10 +36,7 @@ import Svg, {
   RadialGradient,
 } from "react-native-svg";
 import { statusPath } from "@radio/station-contract";
-import chai from "../assets/chai.webp";
 import logo from "../assets/logo.png";
-import midnight from "../assets/midnight.webp";
-import sunset from "../assets/sunset.webp";
 import liveAudio from "../modules/live-audio";
 import { SpeakerButton, SystemVolume } from "../modules/live-audio/views";
 import {
@@ -50,17 +45,22 @@ import {
   createRadio,
   describeStation,
   progressAt,
+  talkingNow,
 } from "./radio";
 import type { Clock, RadioView } from "./radio";
 import { facesOf } from "./faces";
 import { createListening } from "./listening";
 import { MapPanel } from "./map-panel";
+import { useMotion } from "./motion";
+import { moodFor } from "./mood";
 import { SharePanel } from "./share-panel";
 import { Look, looks, THUMB, Words } from "./look";
 import { createSay } from "./say";
 import type { Vote } from "./say";
 import { SayPanel } from "./say-panel";
-import { shadeFor, themeAfter, themeNamed } from "./themes";
+import { SingingChai } from "./singing-chai";
+import { Sky } from "./sky";
+import { themeAfter, themeNamed } from "./themes";
 import { levelAt, muteTarget, nudged, volumeReported } from "./volume";
 import type { Volume } from "./volume";
 
@@ -181,8 +181,6 @@ function useRadio() {
   );
 }
 
-const photos = { sunset, midnight, chai };
-
 export default function App() {
   const [theme, setTheme] = useState(() =>
     themeNamed(liveAudio.saved("theme")),
@@ -257,28 +255,20 @@ function Screen({ onTheme }: { onTheme: () => void }) {
     view.wanted &&
     (view.signal === "connecting" || view.signal === "reconnecting");
   const notice = noticeFor(view);
-  // Votes go by the station's own name for the song.
-  const song = view.station?.live ? view.station.currentTrack?.title : null;
+  // Votes go by the station's own name for the song, and not for talks.
+  const song =
+    view.station?.live && !talkingNow(view.station)
+      ? view.station.currentTrack?.title
+      : null;
+  const liked = useSyncExternalStore(voted.watch, () =>
+    song && say.voteFor(song) === "up" ? song : null,
+  );
 
   const hosts = facesOf(info?.host ?? "");
+  const beside = { textAlign: hosts.length ? "left" : "center" } as const;
   return (
     <View style={styles.page}>
-      <Backdrop moving={badge.heard} />
-      <Svg style={StyleSheet.absoluteFill} width="100%" height="100%">
-        <Defs>
-          <LinearGradient id="scrim" x1="0" y1="0" x2="0" y2="1">
-            {shadeFor(theme, small).map(({ offset, color, opacity }, index) => (
-              <Stop
-                key={index}
-                offset={offset}
-                stopColor={color}
-                stopOpacity={opacity}
-              />
-            ))}
-          </LinearGradient>
-        </Defs>
-        <Rect width="100%" height="100%" fill="url(#scrim)" />
-      </Svg>
+      <Sky />
 
       <View style={[styles.header, { paddingTop: insets.top + 12 }]}>
         <Image source={logo} style={styles.logo} accessible={false} />
@@ -320,6 +310,11 @@ function Screen({ onTheme }: { onTheme: () => void }) {
         ]}
         alwaysBounceVertical={false}
       >
+        <SingingChai
+          mood={moodFor(view, badge.heard)}
+          small={small}
+          cheer={liked}
+        />
         <View style={styles.showRow}>
           <View
             style={[styles.badge, badge.heard && styles.badgeLive]}
@@ -337,6 +332,7 @@ function Screen({ onTheme }: { onTheme: () => void }) {
             <Pressable
               accessibilityRole="button"
               accessibilityHint="Shows a map of listeners"
+              hitSlop={6}
               onPress={() => setMapOpen(true)}
               style={({ pressed }) => [
                 styles.crowdPill,
@@ -362,34 +358,21 @@ function Screen({ onTheme }: { onTheme: () => void }) {
           ) : null}
         </Appear>
         <View style={styles.hostRow}>
-          {hosts.length ? (
-            <View style={styles.faces}>
-              {hosts.map(({ name, picture }, index) => (
-                <Image
-                  key={name}
-                  source={picture}
-                  style={[styles.face, index > 0 && styles.faceNext]}
-                  accessible={false}
-                />
-              ))}
-            </View>
-          ) : null}
+          {hosts.map(({ name, picture }) => (
+            <Image
+              key={name}
+              source={picture}
+              style={styles.face}
+              accessible={false}
+            />
+          ))}
           <View style={styles.hostWords}>
             <Words
               text={info?.show ?? "Telugu Radio"}
-              style={{
-                ...styles.show,
-                textAlign: hosts.length ? "left" : "center",
-              }}
+              style={{ ...styles.show, ...beside }}
             />
             {info?.host ? (
-              <Words
-                text={info.host}
-                style={{
-                  ...styles.host,
-                  textAlign: hosts.length ? "left" : "center",
-                }}
-              />
+              <Words text={info.host} style={{ ...styles.host, ...beside }} />
             ) : null}
           </View>
         </View>
@@ -437,7 +420,6 @@ function Screen({ onTheme }: { onTheme: () => void }) {
       <SharePanel
         open={shareOpen}
         onClose={() => setShareOpen(false)}
-        photo={photos[theme.id]}
         song={{
           ...{ title, artist: info?.artist ?? "" },
           ...{ show: info?.show ?? "Telugu Radio", host: info?.host ?? "" },
@@ -493,59 +475,6 @@ function Screen({ onTheme }: { onTheme: () => void }) {
         </Pressable>
       </Modal>
     </View>
-  );
-}
-
-/** False when the phone is set to show less motion. */
-function useMotion() {
-  const [motion, setMotion] = useState(false);
-  useEffect(() => {
-    void AccessibilityInfo.isReduceMotionEnabled().then((less) =>
-      setMotion(!less),
-    );
-    const changes = AccessibilityInfo.addEventListener(
-      "reduceMotionChanged",
-      (less) => setMotion(!less),
-    );
-    return () => changes.remove();
-  }, []);
-  return motion;
-}
-
-/** The photo drifts slowly while the radio plays, and rests when it stops. */
-function Backdrop({ moving }: { moving: boolean }) {
-  const { theme, styles } = useContext(Look);
-  const motion = useMotion();
-  const [drift] = useState(() => new Animated.Value(0));
-  useEffect(() => {
-    if (!moving || !motion) return;
-    const go = (toValue: number) =>
-      Animated.timing(drift, {
-        toValue,
-        duration: 45_000,
-        easing: Easing.inOut(Easing.quad),
-        useNativeDriver: true,
-      }).start(({ finished }) => finished && go(1 - toValue));
-    go(1);
-    return () => drift.stopAnimation();
-  }, [moving, motion, drift]);
-  const between = (outputRange: number[]) =>
-    drift.interpolate({ inputRange: [0, 1], outputRange });
-  return (
-    <Animated.Image
-      source={photos[theme.id]}
-      style={[
-        styles.backdrop,
-        {
-          transform: [
-            { scale: between([1, 1.14]) },
-            { translateX: between([0, -14]) },
-          ],
-        },
-      ]}
-      resizeMode="cover"
-      accessible={false}
-    />
   );
 }
 
@@ -753,7 +682,7 @@ function PlayButton({
           ]}
         />
       ) : null}
-      <Svg width={92} height={92} viewBox="0 0 92 92">
+      <Svg width={80} height={80} viewBox="0 0 92 92">
         <Defs>
           <LinearGradient id="play" x1="0.2" y1="0" x2="0.8" y2="1">
             <Stop offset="0" stopColor={theme.play[0]} />
@@ -856,7 +785,7 @@ function SideButton({
       onPress={onPress}
       style={({ pressed }) => [styles.side, pressed && styles.pressed]}
     >
-      <Svg width={24} height={24} viewBox="0 0 24 24" fill="none">
+      <Svg width={21} height={21} viewBox="0 0 24 24" fill="none">
         <Path
           d={path}
           stroke={color}

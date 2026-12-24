@@ -1,52 +1,37 @@
 import { useContext, useRef, useState } from "react";
 import {
-  Image,
   Pressable,
   Share,
-  StyleSheet,
   Text,
   useWindowDimensions,
   View,
 } from "react-native";
-import type { ImageSourcePropType } from "react-native";
 import { shareAsync } from "expo-sharing";
-import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
 import { captureRef } from "react-native-view-shot";
-import logo from "../assets/logo.png";
-import { facesOf } from "./faces";
-import { Look, Words } from "./look";
+import { Look } from "./look";
 import { Sheet } from "./sheet";
-
-export interface Song {
-  title: string;
-  artist: string;
-  show: string;
-  host: string;
-}
-
-const website = "www.tcafelive.com";
+import { StoryCard, website } from "./story-card";
+import type { Song } from "./story-card";
 
 /** A picture made for Instagram and WhatsApp stories, and a plain link. */
 export function SharePanel({
   open,
   onClose,
   song,
-  photo,
 }: {
   open: boolean;
   onClose: () => void;
   song: Song;
-  photo: ImageSourcePropType;
 }) {
   return (
     <Sheet title="Share" open={open} onClose={onClose}>
-      <Card song={song} photo={photo} />
+      <Card song={song} />
     </Sheet>
   );
 }
 
-function Card({ song, photo }: { song: Song; photo: ImageSourcePropType }) {
-  const { theme, styles } = useContext(Look);
+function Card({ song }: { song: Song }) {
+  const { styles } = useContext(Look);
   const { height } = useWindowDimensions();
   // Stories are 9 by 16.
   const width = Math.min(260, (height * 0.5 * 9) / 16);
@@ -54,9 +39,7 @@ function Card({ song, photo }: { song: Song; photo: ImageSourcePropType }) {
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState("");
   // The song may change while the panel is open; the card stays what it was.
-  const [{ title, artist, show, host }] = useState(song);
-  const faces = facesOf(host);
-  const size = faces.length > 1 ? width * 0.36 : width * 0.46;
+  const [shown] = useState(song);
 
   const story = async () => {
     setBusy(true);
@@ -74,61 +57,8 @@ function Card({ song, photo }: { song: Song; photo: ImageSourcePropType }) {
 
   return (
     <>
-      <View
-        ref={card}
-        collapsable={false}
-        style={[styles.card, { width, height: (width * 16) / 9 }]}
-      >
-        <Image source={photo} style={styles.backdrop} resizeMode="cover" />
-        <Svg style={StyleSheet.absoluteFill} width="100%" height="100%">
-          <Defs>
-            <LinearGradient id="card" x1="0" y1="0" x2="0" y2="1">
-              <Stop offset={0} stopColor={theme.base} stopOpacity={0.6} />
-              <Stop offset={0.3} stopColor={theme.base} stopOpacity={0.15} />
-              <Stop offset={0.65} stopColor={theme.base} stopOpacity={0.85} />
-              <Stop offset={1} stopColor={theme.base} stopOpacity={0.97} />
-            </LinearGradient>
-          </Defs>
-          <Rect width="100%" height="100%" fill="url(#card)" />
-        </Svg>
-        <View style={styles.cardWords}>
-          <View style={styles.cardBrand}>
-            <Image source={logo} style={styles.cardLogo} />
-            <Text style={styles.cardName} allowFontScaling={false}>
-              TCafe Live
-            </Text>
-          </View>
-          <View style={styles.cardSong}>
-            <View style={styles.cardFaces}>
-              {faces.map(({ name, picture }, index) => (
-                <Image
-                  key={name}
-                  source={picture}
-                  style={[
-                    styles.cardFace,
-                    { width: size, height: size, borderRadius: size / 2 },
-                    index > 0 && { marginLeft: -size * 0.2 },
-                  ]}
-                />
-              ))}
-            </View>
-            <Text style={styles.cardNow} allowFontScaling={false}>
-              I’M LISTENING TO
-            </Text>
-            <Words text={title} lines={2} style={styles.cardTitle} />
-            {artist ? (
-              <Words text={artist} lines={1} style={styles.cardArtist} />
-            ) : null}
-            <Words
-              text={[show, host].filter(Boolean).join("\n")}
-              lines={2}
-              style={styles.cardShow}
-            />
-          </View>
-          <Text style={styles.cardSite} allowFontScaling={false}>
-            {website}
-          </Text>
-        </View>
+      <View ref={card} collapsable={false} style={styles.story}>
+        <StoryCard song={shown} width={width} />
       </View>
       {problem ? (
         <Text style={styles.problem} accessibilityLiveRegion="polite">
@@ -150,7 +80,7 @@ function Card({ song, photo }: { song: Song; photo: ImageSourcePropType }) {
         accessibilityRole="button"
         onPress={() =>
           void Share.share({
-            message: `Listening to ${title} on TCafe Live Telugu Radio! https://${website}`,
+            message: `Listening to ${shown.title} on TCafe Live Telugu Radio! https://${website}`,
           }).catch(() => {})
         }
         style={styles.second}

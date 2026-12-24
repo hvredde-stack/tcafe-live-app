@@ -9,32 +9,33 @@ import type { Theme } from "./themes";
 // Android knows a font by its file, an iPhone by the name inside it.
 const font = (file: string, name: string) =>
   Platform.OS === "ios" ? name : file;
-const body = font("PlusJakartaSans_500Medium", "PlusJakartaSans-Medium");
-const semi = font("PlusJakartaSans_600SemiBold", "PlusJakartaSans-SemiBold");
-const bold = font("PlusJakartaSans_700Bold", "PlusJakartaSans-Bold");
+export const body = font("PlusJakartaSans_500Medium", "PlusJakartaSans-Medium");
+export const semi = font(
+  "PlusJakartaSans_600SemiBold",
+  "PlusJakartaSans-SemiBold",
+);
+export const bold = font("PlusJakartaSans_700Bold", "PlusJakartaSans-Bold");
 const display = font("Outfit_700Bold", "Outfit-Bold");
-const heavy = font("Outfit_800ExtraBold", "Outfit-ExtraBold");
+export const heavy = font("Outfit_800ExtraBold", "Outfit-ExtraBold");
 /** Tucked under the edge: Android leaves a gap when the keyboard closes. */
 export const SHEET_TUCK = 60;
 export const THUMB = 24;
 
-const shadowOf = ({ shadow }: Theme) => ({
-  textShadowColor: shadow.color,
-  textShadowOffset: { width: 0, height: shadow.y },
-  textShadowRadius: shadow.blur,
-});
-
+/**
+ * Sizes follow Apple's guidelines: 17 for normal text and the steps 34, 28,
+ * 22, 20, 17, 15, 13, 12 and 11 around it, never smaller than 11, and at
+ * least 44 by 44 to touch.
+ */
 const makeStyles = (theme: Theme) =>
   StyleSheet.create({
     page: { flex: 1, backgroundColor: theme.base },
-    backdrop: { ...StyleSheet.absoluteFill, width: "100%", height: "100%" },
     header: {
       flexDirection: "row",
       alignItems: "center",
-      gap: 9,
-      paddingHorizontal: 18,
+      gap: 8,
+      paddingHorizontal: 20,
     },
-    logo: { width: 36, height: 36 },
+    logo: { width: 40, height: 40 },
     brand: {
       fontFamily: heavy,
       fontSize: 20,
@@ -43,7 +44,7 @@ const makeStyles = (theme: Theme) =>
     },
     brandSmall: {
       fontFamily: bold,
-      fontSize: 10,
+      fontSize: 11,
       letterSpacing: 1,
       color: theme.soft,
     },
@@ -55,7 +56,7 @@ const makeStyles = (theme: Theme) =>
       borderRadius: 999,
       backgroundColor: theme.subtle,
     },
-    themeText: { fontFamily: semi, fontSize: 13.5, color: theme.text },
+    themeText: { fontFamily: semi, fontSize: 15, color: theme.text },
     scroll: { flex: 1 },
     stage: {
       flexGrow: 1,
@@ -78,16 +79,17 @@ const makeStyles = (theme: Theme) =>
       flexDirection: "row",
       alignItems: "center",
       gap: 6,
-      paddingHorizontal: 11,
+      paddingHorizontal: 12,
       paddingVertical: 5,
       borderRadius: 999,
       backgroundColor: theme.subtle,
+      minHeight: 32,
     },
     badgeLive: { backgroundColor: theme.live },
     badgeText: {
       fontFamily: bold,
-      fontSize: 11.5,
-      letterSpacing: 0.9,
+      fontSize: 12,
+      letterSpacing: 0.6,
       color: theme.text,
     },
     badgeTextLive: { color: "#fff" },
@@ -95,35 +97,45 @@ const makeStyles = (theme: Theme) =>
     bar: { width: 2.2, borderRadius: 2, backgroundColor: theme.text },
     barLit: { backgroundColor: "#fff" },
     show: {
-      ...shadowOf(theme),
       fontFamily: display,
-      fontSize: 17.5,
+      fontSize: 17,
       color: theme.accent,
       textAlign: "center",
+      lineHeight: 22,
     },
     hostRow: {
       flexDirection: "row",
       alignItems: "center",
       justifyContent: "center",
-      gap: 12,
+      gap: 8,
       maxWidth: "100%",
-      marginTop: 14,
+      marginTop: 12,
     },
-    hostWords: { flexShrink: 1, gap: 2 },
-    faces: { flexDirection: "row" },
     face: {
-      width: 46,
-      height: 46,
-      borderRadius: 23,
+      width: 44,
+      height: 44,
+      borderRadius: 22,
       borderWidth: 2,
       borderColor: theme.accent,
     },
-    faceNext: { marginLeft: -12 },
+    hostWords: { flexShrink: 1, gap: 2, marginLeft: 4 },
+    chai: { flexGrow: 1, width: "100%", marginBottom: 12 },
+    // As tall as there is room, with the picture's own shape.
+    chaiPicture: {
+      position: "absolute",
+      top: 0,
+      bottom: 0,
+      aspectRatio: 634 / 742,
+      alignSelf: "center",
+      transformOrigin: ["50%", "100%", 0],
+    },
+    chaiPart: { ...StyleSheet.absoluteFill, width: "100%", height: "100%" },
+    note: { position: "absolute", fontSize: 30, color: theme.accent },
     crowdPill: {
       flexDirection: "row",
       alignItems: "center",
       gap: 7,
-      minHeight: 30,
+      minHeight: 32,
       paddingHorizontal: 12,
       borderRadius: 999,
       borderWidth: 1,
@@ -142,77 +154,21 @@ const makeStyles = (theme: Theme) =>
     mapWait: { ...StyleSheet.absoluteFill },
     cities: {
       fontFamily: semi,
-      fontSize: 15,
-      lineHeight: 23,
+      fontSize: 17,
+      lineHeight: 24,
       color: theme.text,
       textAlign: "center",
       marginTop: 6,
     },
     small: {
       fontFamily: body,
-      fontSize: 12.5,
+      fontSize: 13,
       lineHeight: 18,
       color: theme.muted,
       textAlign: "center",
       marginTop: 10,
     },
-    card: {
-      marginBottom: 8,
-      alignSelf: "center",
-      overflow: "hidden",
-      backgroundColor: theme.base,
-    },
-    cardWords: {
-      flex: 1,
-      justifyContent: "space-between",
-      paddingVertical: 22,
-      paddingHorizontal: 14,
-    },
-    cardBrand: {
-      flexDirection: "row",
-      alignItems: "center",
-      justifyContent: "center",
-      gap: 6,
-    },
-    cardLogo: { width: 24, height: 24 },
-    cardName: { fontFamily: heavy, fontSize: 15, color: theme.text },
-    cardSong: { alignItems: "center" },
-    cardFaces: { flexDirection: "row", marginBottom: 14 },
-    cardFace: { borderWidth: 2.5, borderColor: theme.accent },
-    cardNow: {
-      fontFamily: bold,
-      fontSize: 8.5,
-      letterSpacing: 1.6,
-      color: theme.accent,
-    },
-    cardTitle: {
-      fontFamily: heavy,
-      fontSize: 24,
-      lineHeight: 30,
-      color: theme.text,
-      textAlign: "center",
-      marginTop: 5,
-    },
-    cardArtist: {
-      fontFamily: body,
-      fontSize: 12,
-      color: theme.soft,
-      textAlign: "center",
-      marginTop: 3,
-    },
-    cardShow: {
-      fontFamily: semi,
-      fontSize: 11,
-      color: theme.soft,
-      textAlign: "center",
-      marginTop: 9,
-    },
-    cardSite: {
-      fontFamily: bold,
-      fontSize: 11,
-      color: theme.text,
-      textAlign: "center",
-    },
+    story: { alignSelf: "center", marginBottom: 8 },
     second: { minHeight: 48, alignItems: "center", justifyContent: "center" },
     song: { width: "100%", alignItems: "center" },
     // Wider than the button, and centred on it.
@@ -224,37 +180,34 @@ const makeStyles = (theme: Theme) =>
       bottom: -46,
     },
     host: {
-      ...shadowOf(theme),
       fontFamily: semi,
-      fontSize: 14,
+      fontSize: 15,
       color: theme.soft,
       textAlign: "center",
+      lineHeight: 20,
     },
     title: {
-      ...shadowOf(theme),
       fontFamily: heavy,
-      fontSize: 38,
-      lineHeight: 44,
+      fontSize: 34,
+      lineHeight: 41,
       letterSpacing: -1,
       color: theme.text,
       textAlign: "center",
       marginTop: 10,
     },
     titleLong: {
-      ...shadowOf(theme),
       fontFamily: heavy,
-      fontSize: 31,
-      lineHeight: 37,
+      fontSize: 28,
+      lineHeight: 34,
       letterSpacing: -0.8,
       color: theme.text,
       textAlign: "center",
       marginTop: 10,
     },
     artist: {
-      ...shadowOf(theme),
       fontFamily: body,
       fontSize: 17,
-      lineHeight: 23,
+      lineHeight: 22,
       color: theme.soft,
       textAlign: "center",
       marginTop: 5,
@@ -282,10 +235,10 @@ const makeStyles = (theme: Theme) =>
       flexDirection: "row",
       alignItems: "center",
       justifyContent: "center",
-      gap: 30,
-      marginTop: 20,
+      gap: 32,
+      marginTop: 16,
     },
-    transportSmall: { marginTop: 10, gap: 24 },
+    transportSmall: { marginTop: 8, gap: 24 },
     sound: {
       flexDirection: "row",
       alignItems: "center",
@@ -312,18 +265,18 @@ const makeStyles = (theme: Theme) =>
     },
     side: {
       flex: 1,
-      minHeight: 56,
+      minHeight: 48,
       alignItems: "center",
       justifyContent: "center",
-      gap: 5,
+      gap: 3,
       borderRadius: 14,
     },
     sideText: {
       fontFamily: semi,
-      fontSize: 12.5,
+      fontSize: 11,
       fontVariant: ["tabular-nums"],
     },
-    play: { width: 92, height: 92 },
+    play: { width: 80, height: 80 },
     playPressed: { transform: [{ scale: 0.94 }] },
     spinner: {
       position: "absolute",
@@ -331,7 +284,7 @@ const makeStyles = (theme: Theme) =>
       left: -8,
       right: -8,
       bottom: -8,
-      borderRadius: 54,
+      borderRadius: 48,
       borderWidth: 3,
       borderColor: theme.border,
       borderTopColor: theme.accent,
@@ -339,8 +292,8 @@ const makeStyles = (theme: Theme) =>
     pressed: { backgroundColor: theme.pressed },
     notice: {
       fontFamily: body,
-      fontSize: 13.5,
-      lineHeight: 19,
+      fontSize: 15,
+      lineHeight: 20,
       alignSelf: "center",
       maxWidth: "90%",
       marginTop: 12,
@@ -368,7 +321,7 @@ const makeStyles = (theme: Theme) =>
     },
     menuTitle: {
       fontFamily: bold,
-      fontSize: 11,
+      fontSize: 13,
       letterSpacing: 0.7,
       color: theme.muted,
       paddingHorizontal: 12,
@@ -380,11 +333,11 @@ const makeStyles = (theme: Theme) =>
       paddingHorizontal: 12,
       borderRadius: 10,
     },
-    menuText: { fontFamily: semi, fontSize: 16, color: theme.text },
+    menuText: { fontFamily: semi, fontSize: 17, color: theme.text },
     opinion: {
-      width: 58,
-      height: 58,
-      borderRadius: 29,
+      width: 56,
+      height: 56,
+      borderRadius: 28,
       alignItems: "center",
       justifyContent: "center",
       borderWidth: 1,
@@ -397,9 +350,9 @@ const makeStyles = (theme: Theme) =>
       flexDirection: "row",
       width: "100%",
       maxWidth: 420,
-      marginTop: 14,
-      paddingVertical: 6,
-      borderRadius: 24,
+      marginTop: 16,
+      paddingVertical: 2,
+      borderRadius: 22,
       borderWidth: 1,
       borderColor: theme.border,
       backgroundColor: theme.subtle,
@@ -433,10 +386,10 @@ const makeStyles = (theme: Theme) =>
       alignItems: "flex-end",
       justifyContent: "center",
     },
-    sheetCloseText: { fontFamily: semi, fontSize: 15, color: theme.accent },
+    sheetCloseText: { fontFamily: semi, fontSize: 17, color: theme.accent },
     sheetNote: {
       fontFamily: body,
-      fontSize: 14,
+      fontSize: 15,
       lineHeight: 20,
       color: theme.muted,
       marginBottom: 6,
@@ -451,7 +404,7 @@ const makeStyles = (theme: Theme) =>
       borderColor: theme.border,
       backgroundColor: theme.subtle,
     },
-    kindText: { fontFamily: semi, fontSize: 14, color: theme.text },
+    kindText: { fontFamily: semi, fontSize: 15, color: theme.text },
     kindOn: { backgroundColor: theme.text },
     kindTextOn: { color: theme.base },
     input: {
@@ -463,7 +416,7 @@ const makeStyles = (theme: Theme) =>
       borderWidth: 1,
       borderColor: theme.border,
       backgroundColor: theme.subtle,
-      fontSize: 16,
+      fontSize: 17,
       color: theme.text,
     },
     pair: { flexDirection: "row", gap: 10 },
@@ -478,10 +431,10 @@ const makeStyles = (theme: Theme) =>
       marginTop: 4,
       backgroundColor: theme.text,
     },
-    sendText: { fontFamily: bold, fontSize: 16, color: theme.base },
+    sendText: { fontFamily: bold, fontSize: 17, color: theme.base },
     problem: {
       fontFamily: semi,
-      fontSize: 14,
+      fontSize: 15,
       color: theme.off,
       marginBottom: 6,
     },
@@ -506,22 +459,24 @@ export function Words({
   style,
   lines = 1,
   header = false,
+  fixed = false,
 }: {
   text: string;
   style: TextStyle;
   lines?: number;
   header?: boolean;
+  /** Keeps its size when the phone asks for larger text. */
+  fixed?: boolean;
 }) {
   const size = style.fontSize ?? 16;
   const telugu = isTelugu(text);
-  // An iPhone cuts the shadow off at the text's edge, which looks like a box.
-  const room = Platform.OS === "ios" ? (style.textShadowRadius ?? 0) * 2 : 0;
   return (
     <Text
       // Android keeps the old font when only the style changes.
       key={String(telugu)}
       accessibilityRole={header ? "header" : undefined}
       numberOfLines={lines}
+      allowFontScaling={!fixed}
       style={[
         style,
         telugu && {
@@ -529,12 +484,6 @@ export function Words({
           fontWeight: header ? "700" : "500",
           letterSpacing: 0,
           lineHeight: Math.round(size * 1.5),
-        },
-        room > 0 && {
-          padding: room,
-          marginTop: Number(style.marginTop ?? 0) - room,
-          marginBottom: -room,
-          marginHorizontal: -room,
         },
       ]}
     >

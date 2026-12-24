@@ -364,6 +364,16 @@ export function trackText(track: NowPlayingTrack) {
   return { title, artist: artist === title ? "" : artist };
 }
 
+/**
+ * Who is on the microphone, or null during a song. The station names a talk
+ * like "Muniraju + Manjula · After-song RJ" or "Bujji · Show — Station ID".
+ */
+export function talkingNow(station: Station) {
+  const title = station.live ? station.currentTrack?.title : null;
+  const talk = title?.match(/^(.+?)\s+[·—]\s.*\b(?:RJ|Station ID)$/i);
+  return talk ? talk[1]!.replaceAll(" + ", " & ") : null;
+}
+
 export function describeStation(station: Station) {
   const show = station.live ? station.currentShow : null;
   const track = station.live ? station.currentTrack : null;
@@ -376,7 +386,10 @@ export function describeStation(station: Station) {
       /ad break/i.test(track.title)
     )
       title = "Short Station Break";
-    else {
+    else if (talkingNow(station)) {
+      title = talkingNow(station)!;
+      artist = "On the microphone";
+    } else {
       ({ title, artist } = trackText(track));
       if (artist === station.name) artist = "";
     }

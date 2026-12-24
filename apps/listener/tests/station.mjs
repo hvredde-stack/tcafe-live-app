@@ -19,6 +19,7 @@ const songs = [
   { title: "సామజవరగమన", artist: "పరీక్ష గాయకుడు" },
   { title: "Test Tone In A Major", artist: "The Oscillators" },
   { title: "క్షణం క్షణం ప్రేమ స్వర్గం", artist: null },
+  { title: "Gowri + Obulesu · After-song RJ", artist: null },
 ];
 const state = { live: true, stream: "ok", api: true, song: 0, crowd: 0 };
 const listeners = new Set();

@@ -20,7 +20,7 @@
       "package": "org.liveradio.listener",
       "adaptiveIcon": {
         "foregroundImage": "./assets/icon-foreground.png",
-        "backgroundColor": "#fffcf7"
+        "backgroundColor": "#ffffff"
       },
       "blockedPermissions": [
         "android.permission.READ_EXTERNAL_STORAGE",
