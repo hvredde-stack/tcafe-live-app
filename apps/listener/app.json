@@ -43,6 +43,7 @@
       }
     },
     "plugins": [
+      "./plugins/iphone.cjs",
       [
         "expo-splash-screen",
         {

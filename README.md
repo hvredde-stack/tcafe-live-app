@@ -6,15 +6,16 @@ This is a published copy. Changes are made in the station's own project and copi
 
 ## Run it on an iPhone
 
-You need a Mac with Xcode, Node 24 and [CocoaPods](https://cocoapods.org) (`brew install node@24 cocoapods`).
+Install these once: Xcode from the App Store, Node 24 from [nodejs.org](https://nodejs.org), [Homebrew](https://brew.sh), and then `/opt/homebrew/bin/brew install cocoapods`. Open Xcode once, and add your Apple ID in its Settings, Apple Accounts.
 
 ```sh
+export PATH=/opt/homebrew/bin:$PATH
 npm install
 cd apps/listener
 npx expo prebuild --platform ios
-open ios/*.xcworkspace
+open ios/TCafeLive.xcworkspace
 ```
 
-In Xcode, choose your name as Team under Signing & Capabilities, choose your iPhone at the top and press Run.
+In Xcode, choose your name as Team under Signing & Capabilities, choose your iPhone at the top and press Run. `npx expo run:ios` does not work with Xcode 27, which has no Simulator app.
 
 The fonts, Outfit and Plus Jakarta Sans, are under the SIL Open Font License, included in `apps/listener/assets/fonts`. Everything else: all rights reserved, TCafe Live.

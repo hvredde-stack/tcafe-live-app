@@ -15,8 +15,14 @@ concurrency:
 
 jobs:
   build:
-    runs-on: macos-15
+    runs-on: xcode-27
     timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        sdk: [iphonesimulator, iphoneos]
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.3.app/Contents/Developer
     defaults:
       run:
         working-directory: apps/listener
@@ -32,17 +38,18 @@ jobs:
       - run: npx expo prebuild --platform ios --no-install
       - run: pod install
         working-directory: apps/listener/ios
-      - name: Build for the simulator
+      - name: Build
         run: |
           set -o pipefail
           workspace=$(ls -d ios/*.xcworkspace)
           xcodebuild -workspace "$workspace" -scheme "$(basename "$workspace" .xcworkspace)" \
-            -configuration Release -sdk iphonesimulator -arch arm64 \
+            -configuration Release -sdk ${{ matrix.sdk }} -arch arm64 \
             -derivedDataPath build CODE_SIGNING_ALLOWED=NO build \
             > "$RUNNER_TEMP/xcodebuild.log" 2>&1 \
             || { grep -E "error:|LiveAudio.*warning:" "$RUNNER_TEMP/xcodebuild.log" | sort -u | head -60; tail -30 "$RUNNER_TEMP/xcodebuild.log"; exit 1; }
           grep -E "LiveAudio.*warning:" "$RUNNER_TEMP/xcodebuild.log" | sort -u || true
       - name: Open it and take a picture
+        if: matrix.sdk == 'iphonesimulator'
         run: |
           phone=$(xcrun simctl list devices available | grep -oE "iPhone 1[67][^(]*\([0-9A-F-]{36}\)" | head -1 | grep -oE "[0-9A-F-]{36}")
           xcrun simctl bootstatus "$phone" -b
@@ -55,7 +62,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: iphone-app
+          name: ${{ matrix.sdk }}
           path: |
             ${{ runner.temp }}/iphone.png
             ${{ runner.temp }}/xcodebuild.log
