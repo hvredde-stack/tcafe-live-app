@@ -24,9 +24,15 @@ final class LivePlayer {
   private var watcher: ObjectIdentifier?
   private var changed: (([String: Any?]) -> Void)?
   private var online: (() -> Void)?
+  private var asked: (() -> Void)?
+
+  /// The car's screen follows the song and the play button.
+  var songChanged: (() -> Void)?
 
   private var url: String?
   private var wanted = false
+  /// Play was pressed outside the app before it knew the stream.
+  private var requested = false
   private var interrupted = false
   private var failed = false
   private var pausedBy: PausedBy?
@@ -58,11 +64,13 @@ final class LivePlayer {
   func watch(
     _ owner: AnyObject,
     changed: @escaping ([String: Any?]) -> Void,
-    online: @escaping () -> Void
+    online: @escaping () -> Void,
+    asked: @escaping () -> Void
   ) {
     watcher = ObjectIdentifier(owner)
     self.changed = changed
     self.online = online
+    self.asked = asked
   }
 
   func unwatch(_ owner: ObjectIdentifier) {
@@ -71,11 +79,37 @@ final class LivePlayer {
     watcher = nil
     changed = nil
     online = nil
+    asked = nil
+  }
+
+  var isWanted: Bool { wanted || requested }
+
+  var song: (title: String, artist: String) {
+    (
+      info[MPMediaItemPropertyTitle] as? String ?? "",
+      info[MPMediaItemPropertyArtist] as? String ?? ""
+    )
+  }
+
+  /// Play, pressed on the lock screen or in the car.
+  func start() {
+    if wanted && !interrupted { return }
+    if let url { return play(url) }
+    requested = true
+    pausedBy = nil
+    asked?()
+    publish()
+  }
+
+  /// The app has just started and may have missed the request.
+  func repeatRequest() {
+    if requested { DispatchQueue.main.async { self.asked?() } }
   }
 
   func play(_ streamUrl: String) {
     url = streamUrl
     wanted = true
+    requested = false
     interrupted = false
     pausedBy = nil
     // Refused while a phone call has the speaker.
@@ -83,8 +117,9 @@ final class LivePlayer {
   }
 
   func pause(_ by: PausedBy) {
-    if !wanted && pausedBy != nil { return }
+    if !wanted && !requested && pausedBy != nil { return }
     wanted = false
+    requested = false
     interrupted = false
     pausedBy = by
     close()
@@ -109,6 +144,7 @@ final class LivePlayer {
     }
     shownRate = nil
     showOnLockScreen()
+    songChanged?()
   }
 
   func snapshot() -> [String: Any] {
@@ -174,9 +210,10 @@ final class LivePlayer {
     showOnLockScreen()
     let now = snapshot()
     changed?(now.mapValues { Optional($0) })
+    songChanged?()
     let sounding = phase == "playing"
     if sounding || !wanted { mayRest() }
-    guard wanted, !interrupted else { return }
+    guard requested || (wanted && !interrupted) else { return }
     let next = DispatchWorkItem { [weak self] in self?.publish() }
     report = next
     let early = (now["positionMs"] as? Double ?? 0) < 1000
@@ -303,8 +340,7 @@ final class LivePlayer {
   private func prepareLockScreen() {
     let remote = MPRemoteCommandCenter.shared()
     let start: (MPRemoteCommandEvent) -> MPRemoteCommandHandlerStatus = { [weak self] _ in
-      guard let self, let url = self.url else { return .noSuchContent }
-      if !self.wanted || self.interrupted { self.play(url) }
+      self?.start()
       return .success
     }
     let stop: (MPRemoteCommandEvent) -> MPRemoteCommandHandlerStatus = { [weak self] _ in
@@ -315,7 +351,7 @@ final class LivePlayer {
     remote.pauseCommand.addTarget(handler: stop)
     remote.stopCommand.addTarget(handler: stop)
     remote.togglePlayPauseCommand.addTarget { [weak self] event in
-      self?.wanted == true ? stop(event) : start(event)
+      self?.isWanted == true ? stop(event) : start(event)
     }
     // Live radio has no other songs to jump to and no place to wind back to.
     for command in [
@@ -339,7 +375,7 @@ final class LivePlayer {
     MPNowPlayingInfoCenter.default().nowPlayingInfo = shown
   }
 
-  private static func artwork() -> UIImage? {
+  static func artwork() -> UIImage? {
     let home = Bundle(for: LivePlayer.self)
     guard let url = home.url(forResource: "LiveAudioAssets", withExtension: "bundle"),
       let assets = Bundle(url: url)

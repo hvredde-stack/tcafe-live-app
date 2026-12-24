@@ -31,8 +31,12 @@
     },
     "ios": {
       "bundleIdentifier": "org.liveradio.listener",
-      "infoPlist": { "UIBackgroundModes": ["audio"] },
-      "config": { "usesNonExemptEncryption": false },
+      "infoPlist": {
+        "UIBackgroundModes": ["audio"]
+      },
+      "config": {
+        "usesNonExemptEncryption": false
+      },
       "privacyManifests": {
         "NSPrivacyAccessedAPITypes": [
           {

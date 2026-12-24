@@ -66,8 +66,12 @@ class LiveAudioModule : Module() {
     Function("volume") { volume?.level ?: 0.0 }
     Function("setVolume") { level: Double -> volume?.level = level }
 
-    Function("savedTheme") { settings().getString("theme", null) }
-    Function("saveTheme") { id: String -> settings().edit().putString("theme", id).apply() }
+    Function("saved") { key: String -> settings().getString(key, null) }
+    Function("save") { key: String, value: String ->
+      settings().edit().putString(key, value).apply()
+    }
+
+    Function("notify") { title: String, body: String -> Notices.show(context, title, body) }
 
     AsyncFunction("current") { player().snapshot() }.runOnQueue(Queues.MAIN)
 

@@ -1,11 +1,16 @@
 /* eslint-disable @typescript-eslint/no-require-imports */
 // What the generated iPhone project needs to build and start with Xcode 27.
-// Expo has this built in from SDK 58, so check then if this file can go.
+// Expo has the scene built in from SDK 58, so check then what can go.
+//
+// CarPlay: once Apple has given the developer account the CarPlay audio
+// entitlement, run the prebuild with CARPLAY=1. Without it Xcode cannot sign an
+// app that asks for CarPlay, so it is off otherwise.
 const { readdirSync, readFileSync, writeFileSync } = require("node:fs");
 const { join } = require("node:path");
 const {
   withAppDelegate,
   withDangerousMod,
+  withEntitlementsPlist,
   withInfoPlist,
   withPodfile,
 } = require("expo/config-plugins");
@@ -40,12 +45,25 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     }
     let window = UIWindow(windowScene: scene)
     self.window = window
-    app.window = window
-    app.reactNativeFactory?.startReactNative(
+    app.start(in: window)
+  }
+}
+
+extension AppDelegate {
+  func start(in window: UIWindow) {
+    self.window = window
+    reactNativeFactory?.startReactNative(
       withModuleName: "main", in: window, launchOptions: nil)
+  }
+
+  /// CarPlayScene opened the app; the phone's scene takes this window later.
+  @objc func startWithoutScreen() {
+    if window == nil { start(in: UIWindow(frame: UIScreen.main.bounds)) }
   }
 }
 `;
+
+const carPlay = process.env.CARPLAY === "1";
 
 const withScene = (config) =>
   withInfoPlist(
@@ -63,7 +81,7 @@ const withScene = (config) =>
     }),
     (config) => {
       config.modResults.UIApplicationSceneManifest = {
-        UIApplicationSupportsMultipleScenes: false,
+        UIApplicationSupportsMultipleScenes: carPlay,
         UISceneConfigurations: {
           UIWindowSceneSessionRoleApplication: [
             {
@@ -71,11 +89,28 @@ const withScene = (config) =>
               UISceneDelegateClassName: "$(PRODUCT_MODULE_NAME).SceneDelegate",
             },
           ],
+          ...(carPlay && {
+            CPTemplateApplicationSceneSessionRoleApplication: [
+              {
+                UISceneClassName: "CPTemplateApplicationScene",
+                UISceneConfigurationName: "CarPlay",
+                UISceneDelegateClassName: "CarPlayScene",
+              },
+            ],
+          }),
         },
       };
       return config;
     },
   );
+
+const withCarPlay = (config) =>
+  withEntitlementsPlist(config, (config) => {
+    const key = "com.apple.developer.carplay-audio";
+    if (carPlay) config.modResults[key] = true;
+    else delete config.modResults[key];
+    return config;
+  });
 
 // Packages may ask for an iOS that Xcode no longer builds for, and their
 // resource bundles for a signing team of their own.
@@ -131,4 +166,5 @@ const withRelease = (config) =>
     },
   ]);
 
-module.exports = (config) => withRelease(withPods(withScene(config)));
+module.exports = (config) =>
+  withRelease(withPods(withCarPlay(withScene(config))));

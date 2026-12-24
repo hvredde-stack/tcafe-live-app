@@ -12,7 +12,8 @@ Install these once: Xcode from the App Store, Node 24 from [nodejs.org](https://
 export PATH=/opt/homebrew/bin:$PATH
 npm install
 cd apps/listener
-npx expo prebuild --platform ios
+npx expo prebuild --platform ios --no-install
+pod install --project-directory=ios
 open ios/TCafeLive.xcworkspace
 ```
 

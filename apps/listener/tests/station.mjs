@@ -8,6 +8,8 @@
 //   curl "http://127.0.0.1:8099/set?stream=ok"      play again
 //   curl "http://127.0.0.1:8099/set?api=false"      status fails, sound goes on
 //   curl "http://127.0.0.1:8099/set?song=1"         pick a song
+//   curl "http://127.0.0.1:8099/set?message=approved"  or aired, rejected
+//   curl "http://127.0.0.1:8099/set?crowd=1240"     pretend that many listen
 //   curl "http://127.0.0.1:8099/log"                what the app asked for
 import { spawn } from "node:child_process";
 import { createServer } from "node:http";
@@ -18,7 +20,7 @@ const songs = [
   { title: "Test Tone In A Major", artist: "The Oscillators" },
   { title: "క్షణం క్షణం ప్రేమ స్వర్గం", artist: null },
 ];
-const state = { live: true, stream: "ok", api: true, song: 0 };
+const state = { live: true, stream: "ok", api: true, song: 0, crowd: 0 };
 const listeners = new Set();
 const log = [];
 const note = (text) =>
@@ -60,21 +62,21 @@ createServer((request, response) => {
   }
   if (url.pathname === "/api/station") {
     if (!state.api) return response.writeHead(503).end();
-    const track = { ...songs[state.song], album: null, durationSeconds: null };
+    const track = asTrack(songs[state.song]);
     return json(response, {
       name: "TCafe Live",
       live: state.live,
       track: track.title,
       streamUrl: `http://${request.headers.host}/live.mp3`,
       hlsUrl: null,
-      listeners: listeners.size,
+      listeners: listeners.size + state.crowd,
       currentTrack: track,
-      recentTracks: [],
+      recentTracks: songs.map(asTrack),
       currentShow: {
         id: "test",
         title: "Test Show · East Coast",
         description: "",
-        hostName: "RJ Test (AI)",
+        hostName: "Gowri & Obulesu",
         daysOfWeek: [1],
         startTime: "00:00",
         endTime: "23:59",
@@ -88,12 +90,52 @@ createServer((request, response) => {
       },
     });
   }
+  if (url.pathname === "/api/shoutouts" && request.method === "POST") {
+    let body = "";
+    request.on("data", (chunk) => (body += chunk));
+    return request.on("end", () => {
+      note(`message ${body}`);
+      if (!state.api) return response.writeHead(400).end("{}");
+      state.message = "pending";
+      response.writeHead(201).end(
+        JSON.stringify({
+          shoutout: {
+            ...JSON.parse(body),
+            ...{ id: "test-message", status: "pending" },
+            createdAt: new Date().toISOString(),
+          },
+        }),
+      );
+    });
+  }
+  if (url.pathname === "/api/shoutouts/test-message")
+    return json(response, { status: state.message });
+  if (url.pathname === "/api/listen")
+    return request.resume() && json(response, {});
+  if (url.pathname === "/api/listeners/places")
+    return json(response, {
+      places: [
+        { name: "Dallas", lat: 32.78, lon: -96.8, share: 1 },
+        { name: "New Jersey", lat: 40.74, lon: -74.17, share: 0.8 },
+        { name: "San Jose", lat: 37.34, lon: -121.89, share: 0.6 },
+        { name: "Toronto", lat: 43.65, lon: -79.38, share: 0.3 },
+        { name: "Mumbai", lat: 19.08, lon: 72.88, share: 0.1 },
+      ],
+    });
+  if (url.pathname === "/api/votes") {
+    let body = "";
+    request.on("data", (chunk) => (body += chunk));
+    return request.on("end", () => {
+      note(`vote ${body}`);
+      response.writeHead(state.api ? 200 : 400).end("{}");
+    });
+  }
   if (url.pathname === "/set") {
     for (const [key, value] of url.searchParams)
       state[key] =
-        key === "song"
+        key === "song" || key === "crowd"
           ? Number(value)
-          : key === "stream"
+          : key === "stream" || key === "message"
             ? value
             : value === "true";
     note(`set ${url.search}`);
@@ -108,6 +150,15 @@ createServer((request, response) => {
   console.log(`Test station on http://127.0.0.1:${port}`),
 );
 
+function asTrack(song) {
+  return {
+    ...song,
+    album: null,
+    artworkUrl: null,
+    startedAt: null,
+    durationSeconds: null,
+  };
+}
 function json(response, value) {
   response.writeHead(200, { "Content-Type": "application/json" });
   response.end(JSON.stringify(value, null, 1));

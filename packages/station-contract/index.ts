@@ -2,6 +2,7 @@ export const statusPath = "/api/station";
 export const streamPath = "/live.mp3";
 export const schedulePath = "/api/schedule";
 export const shoutoutsPath = "/api/shoutouts";
+export const votesPath = "/api/votes";
 
 /** Longest Studio take, in seconds, that the API records and the station plays. */
 export const MAX_TAKE_SECONDS = 480;

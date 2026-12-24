@@ -1,5 +1,8 @@
 import { parsePublicStatus } from "@radio/station-contract";
-import type { PublicStationStatus } from "@radio/station-contract";
+import type {
+  NowPlayingTrack,
+  PublicStationStatus,
+} from "@radio/station-contract";
 import { retryDelay } from "@radio/station-contract/reconnect";
 
 /** What the phone's audio player reports. It is the only source of "sound". */
@@ -56,6 +59,8 @@ export interface RadioView {
 
 /** No sound for this long while the player claims to play: not on air. */
 export const SILENT_MS = 3000;
+/** Fewer listeners than this are not shown: a small number looks empty. */
+const CROWD = 25;
 /** No sound for this long: open a new connection. */
 export const STALLED_MS = 15000;
 const POLL_MS = 10000;
@@ -347,6 +352,18 @@ export function isTelugu(text: string) {
 }
 
 /** Same rules as `parseTrackDisplay` in apps/web/format.js. */
+export function trackText(track: NowPlayingTrack) {
+  const raw = track.title.split("|")[0].trim() || track.title;
+  const title =
+    raw
+      .replace(/\s*(?:lyrical|full\s*video|official\s*video)\s*/gi, " ")
+      .replace(/\(\s*(?:telugu|lyrical|4k|hd)\s*\)/gi, "")
+      .replace(/\s{2,}/g, " ")
+      .trim() || raw;
+  const artist = [track.artist, track.album].filter(Boolean).join(" · ");
+  return { title, artist: artist === title ? "" : artist };
+}
+
 export function describeStation(station: Station) {
   const show = station.live ? station.currentShow : null;
   const track = station.live ? station.currentTrack : null;
@@ -360,15 +377,8 @@ export function describeStation(station: Station) {
     )
       title = "Short Station Break";
     else {
-      const raw = track.title.split("|")[0].trim() || track.title;
-      title =
-        raw
-          .replace(/\s*(?:lyrical|full\s*video|official\s*video)\s*/gi, " ")
-          .replace(/\(\s*(?:telugu|lyrical|4k|hd)\s*\)/gi, "")
-          .replace(/\s{2,}/g, " ")
-          .trim() || raw;
-      artist = [track.artist, track.album].filter(Boolean).join(" · ");
-      if (artist === title || artist === station.name) artist = "";
+      ({ title, artist } = trackText(track));
+      if (artist === station.name) artist = "";
     }
   }
   return {
@@ -377,8 +387,8 @@ export function describeStation(station: Station) {
     show: show?.title || "Telugu Radio",
     host: show?.hostName ? `with ${show.hostName}` : "",
     listeners:
-      station.live && station.listeners && station.listeners > 0
-        ? `${station.listeners} listening`
+      station.live && station.listeners && station.listeners >= CROWD
+        ? `${station.listeners.toLocaleString("en-US")} listening with you`
         : "",
   };
 }

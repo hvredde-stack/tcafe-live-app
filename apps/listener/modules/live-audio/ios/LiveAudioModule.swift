@@ -10,7 +10,7 @@ public class LiveAudioModule: Module {
 
   public func definition() -> ModuleDefinition {
     Name("LiveAudio")
-    Events("onChange", "onOnline", "onVolume")
+    Events("onChange", "onOnline", "onPlay", "onVolume")
 
     OnCreate {
       let session = AVAudioSession.sharedInstance()
@@ -22,7 +22,8 @@ public class LiveAudioModule: Module {
         LivePlayer.shared.watch(
           self,
           changed: { [weak self] in self?.sendEvent("onChange", $0) },
-          online: { [weak self] in self?.sendEvent("onOnline") }
+          online: { [weak self] in self?.sendEvent("onOnline") },
+          asked: { [weak self] in self?.sendEvent("onPlay") }
         )
       }
     }
@@ -36,18 +37,36 @@ public class LiveAudioModule: Module {
     Function("volume") { () -> Double in
       Double(AVAudioSession.sharedInstance().outputVolume)
     }
-    // An iPhone only lets its owner set the volume, so the app has no slider.
+    // Only Apple's own slider, in SoundViews.swift, may move it.
     Function("setVolume") { (_: Double) -> Void in }
 
-    Function("savedTheme") { () -> String? in
-      UserDefaults.standard.string(forKey: "theme")
+    View(SystemVolume.self) {
+      Prop("fill") { (view: SystemVolume, color: UIColor) in view.fill = color }
+      Prop("empty") { (view: SystemVolume, color: UIColor) in view.empty = color }
     }
-    Function("saveTheme") { (id: String) in
-      UserDefaults.standard.set(id, forKey: "theme")
+    View(SpeakerButton.self) {
+      Prop("colors") { (view: SpeakerButton, colors: [UIColor]) in
+        if let color = colors.first { view.paint(color, active: colors.last) }
+      }
+    }
+
+    Function("saved") { (key: String) -> String? in
+      UserDefaults.standard.string(forKey: key)
+    }
+    Function("save") { (key: String, value: String) in
+      UserDefaults.standard.set(value, forKey: key)
+    }
+
+    AsyncFunction("allowNotices") { (promise: Promise) in
+      Notices.shared.allow { promise.resolve($0) }
+    }
+    Function("notify") { (title: String, body: String) in
+      Notices.shared.show(title: title, body: body)
     }
 
     AsyncFunction("current") { () -> [String: Any] in
-      LivePlayer.shared.snapshot()
+      LivePlayer.shared.repeatRequest()
+      return LivePlayer.shared.snapshot()
     }.runOnQueue(.main)
 
     Function("play") { (url: String) in

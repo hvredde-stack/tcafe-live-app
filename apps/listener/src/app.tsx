@@ -1,27 +1,27 @@
 import {
-  createContext,
   useContext,
   useEffect,
   useRef,
   useState,
   useSyncExternalStore,
 } from "react";
+import type { ReactNode } from "react";
 import {
+  AccessibilityInfo,
   Animated,
   AppState,
   Easing,
   Image,
   Modal,
+  PermissionsAndroid,
   Platform,
   Pressable,
   ScrollView,
-  Share,
   StyleSheet,
   Text,
   useWindowDimensions,
   View,
 } from "react-native";
-import type { TextStyle } from "react-native";
 import { StatusBar } from "expo-status-bar";
 import {
   SafeAreaProvider,
@@ -34,6 +34,8 @@ import Svg, {
   Path,
   Rect,
   Stop,
+  Circle,
+  RadialGradient,
 } from "react-native-svg";
 import { statusPath } from "@radio/station-contract";
 import chai from "../assets/chai.webp";
@@ -41,36 +43,43 @@ import logo from "../assets/logo.png";
 import midnight from "../assets/midnight.webp";
 import sunset from "../assets/sunset.webp";
 import liveAudio from "../modules/live-audio";
+import { SpeakerButton, SystemVolume } from "../modules/live-audio/views";
 import {
   badgeFor,
   clockText,
   createRadio,
   describeStation,
-  isTelugu,
   progressAt,
 } from "./radio";
 import type { Clock, RadioView } from "./radio";
+import { facesOf } from "./faces";
+import { createListening } from "./listening";
+import { MapPanel } from "./map-panel";
+import { SharePanel } from "./share-panel";
+import { Look, looks, THUMB, Words } from "./look";
+import { createSay } from "./say";
+import type { Vote } from "./say";
+import { SayPanel } from "./say-panel";
 import { shadeFor, themeAfter, themeNamed } from "./themes";
-import type { Theme } from "./themes";
 import { levelAt, muteTarget, nudged, volumeReported } from "./volume";
 import type { Volume } from "./volume";
 
 const stationUrl =
   process.env.EXPO_PUBLIC_STATION_URL?.replace(/\/$/, "") ||
   "https://telugu-live-radio-api.fly.dev";
-const website = "https://www.tcafelive.com";
 
 // Not `fetch`: React Native finishes it with a timer, and timers stand still
 // while the phone is locked, so the song and off-air state would freeze.
-function fetchStation(): Promise<unknown> {
+function fetchFromStation(path: string, body?: object): Promise<unknown> {
   return new Promise((resolve, reject) => {
     const request = new XMLHttpRequest();
     const fail = () => reject(new Error("Station unreachable"));
-    request.open("GET", stationUrl + statusPath);
+    request.open(body ? "POST" : "GET", stationUrl + path);
+    if (body) request.setRequestHeader("Content-Type", "application/json");
     request.setRequestHeader("Cache-Control", "no-store");
     request.timeout = 11000;
     request.onload = () => {
-      if (request.status !== 200) return fail();
+      if (request.status !== 200 && request.status !== 201) return fail();
       try {
         resolve(JSON.parse(request.responseText));
       } catch {
@@ -80,9 +89,12 @@ function fetchStation(): Promise<unknown> {
     request.onerror = fail;
     request.ontimeout = fail;
     request.onabort = fail;
-    request.send();
+    request.send(body && JSON.stringify(body));
   });
 }
+
+const fetchStation = () => fetchFromStation(statusPath);
+const fetchPlaces = () => fetchFromStation("/api/listeners/places");
 
 function noticeFor(view: RadioView) {
   if (view.signal === "offline")
@@ -121,8 +133,43 @@ const radio = createRadio(
 );
 liveAudio.addListener("onChange", radio.audioChanged);
 liveAudio.addListener("onOnline", radio.online);
+liveAudio.addListener("onPlay", radio.play);
+const say = createSay({
+  request: fetchFromStation,
+  saved: (key) => liveAudio.saved(key),
+  save: (key, value) => liveAudio.save(key, value),
+  notify: (title, body) => liveAudio.notify(title, body),
+});
+const reportListening = createListening((report) => {
+  fetchFromStation("/api/listen", report).catch(() => {});
+});
+// The player reports every second while it plays, also with the screen locked.
+liveAudio.addListener("onChange", () => {
+  void say.check();
+  reportListening({ wanted: view.wanted, heard: view.signal === "on-air" });
+});
+
+/** Asked only after a request, when the listener knows what it is for. */
+async function allowNotices() {
+  if (Platform.OS === "ios") return liveAudio.allowNotices();
+  if (Number(Platform.Version) < 33) return true;
+  const answer = await PermissionsAndroid.request(
+    PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS,
+  );
+  return answer === PermissionsAndroid.RESULTS.GRANTED;
+}
+
 // The music may already be playing from before the app was reopened.
 void liveAudio.current().then(radio.audioChanged);
+
+const voters = new Set<() => void>();
+const voted = {
+  changed: () => voters.forEach((changed) => changed()),
+  watch: (changed: () => void) => {
+    voters.add(changed);
+    return () => voters.delete(changed);
+  },
+};
 
 function useRadio() {
   return useSyncExternalStore(
@@ -137,11 +184,13 @@ function useRadio() {
 const photos = { sunset, midnight, chai };
 
 export default function App() {
-  const [theme, setTheme] = useState(() => themeNamed(liveAudio.savedTheme()));
+  const [theme, setTheme] = useState(() =>
+    themeNamed(liveAudio.saved("theme")),
+  );
   const change = () => {
     const next = themeAfter(theme);
     setTheme(next);
-    liveAudio.saveTheme(next.id);
+    liveAudio.save("theme", next.id);
   };
   return (
     <SafeAreaProvider>
@@ -182,13 +231,19 @@ function Screen({ onTheme }: { onTheme: () => void }) {
   const view = useRadio();
   const volume = useVolume();
   const [sleepOpen, setSleepOpen] = useState(false);
+  const [sayOpen, setSayOpen] = useState(false);
+  const [shareOpen, setShareOpen] = useState(false);
+  const [mapOpen, setMapOpen] = useState(false);
 
   useEffect(() => {
     const app = AppState.addEventListener("change", (state) => {
       if (state === "active") radio.online();
     });
     radio.online();
-    const timer = setInterval(radio.tick, 1000);
+    const timer = setInterval(() => {
+      radio.tick();
+      void say.check();
+    }, 1000);
     return () => {
       app.remove();
       clearInterval(timer);
@@ -202,15 +257,12 @@ function Screen({ onTheme }: { onTheme: () => void }) {
     view.wanted &&
     (view.signal === "connecting" || view.signal === "reconnecting");
   const notice = noticeFor(view);
+  // Votes go by the station's own name for the song.
+  const song = view.station?.live ? view.station.currentTrack?.title : null;
 
   return (
     <View style={styles.page}>
-      <Image
-        source={photos[theme.id]}
-        style={styles.backdrop}
-        resizeMode="cover"
-        accessible={false}
-      />
+      <Backdrop moving={badge.heard} />
       <Svg style={StyleSheet.absoluteFill} width="100%" height="100%">
         <Defs>
           <LinearGradient id="scrim" x1="0" y1="0" x2="0" y2="1">
@@ -275,21 +327,46 @@ function Screen({ onTheme }: { onTheme: () => void }) {
           </View>
           <Words text={info?.show ?? "Telugu Radio"} style={styles.show} />
         </View>
-        {info && (info.host || info.listeners) ? (
-          <Words
-            text={[info.host, info.listeners].filter(Boolean).join(" · ")}
-            style={styles.host}
-          />
+        {info?.host ? (
+          <View style={styles.hostRow}>
+            {facesOf(info.host).map(({ name, picture }) => (
+              <Image
+                key={name}
+                source={picture}
+                style={styles.face}
+                accessible={false}
+              />
+            ))}
+            <Words text={info.host} style={styles.host} />
+          </View>
         ) : null}
 
-        <Words
-          header
-          text={title}
-          lines={3}
-          style={title.length > 14 || small ? styles.titleLong : styles.title}
-        />
-        {info?.artist ? (
-          <Words text={info.artist} lines={2} style={styles.artist} />
+        <Appear key={title}>
+          <Words
+            header
+            text={title}
+            lines={3}
+            style={title.length > 14 || small ? styles.titleLong : styles.title}
+          />
+          {info?.artist ? (
+            <Words text={info.artist} lines={2} style={styles.artist} />
+          ) : null}
+        </Appear>
+        {view.station?.live ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityHint="Shows a map of listeners"
+            onPress={() => setMapOpen(true)}
+            style={({ pressed }) => [
+              styles.crowdPill,
+              pressed && styles.pressed,
+            ]}
+          >
+            <View style={styles.crowdDot} />
+            <Text style={styles.crowdText} maxFontSizeMultiplier={1.4}>
+              {info?.listeners || "Who’s listening?"}
+            </Text>
+          </Pressable>
         ) : null}
 
         {view.station?.clock && view.signal !== "offline" ? (
@@ -297,19 +374,28 @@ function Screen({ onTheme }: { onTheme: () => void }) {
         ) : null}
 
         <View style={[styles.transport, small && styles.transportSmall]}>
+          <Thumb key={`down ${song}`} song={song} vote="down" />
+          <View>
+            <Glow on={badge.heard} />
+            <PlayButton
+              wanted={view.wanted}
+              waiting={waiting}
+              onPress={() => (view.wanted ? radio.pause() : radio.play())}
+            />
+          </View>
+          <Thumb key={`up ${song}`} song={song} vote="up" />
+        </View>
+        {Platform.OS === "ios" ? <PhoneSound /> : <VolumeBar volume={volume} />}
+        <View style={styles.dock}>
           <SideButton
             label="Share"
             path="M4 12v7a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7M16 6l-4-4-4 4M12 2v13"
-            onPress={() =>
-              void Share.share({
-                message: `Listening to ${title} on TCafe Live Telugu Radio! ${website}`,
-              }).catch(() => {})
-            }
+            onPress={() => setShareOpen(true)}
           />
-          <PlayButton
-            wanted={view.wanted}
-            waiting={waiting}
-            onPress={() => (view.wanted ? radio.pause() : radio.play())}
+          <SideButton
+            label="Say something"
+            path="M21 11.5a8.4 8.4 0 0 1-9 8.4 9 9 0 0 1-3.8-.9L3 21l1.9-5.2A8.4 8.4 0 1 1 21 11.5Z"
+            onPress={() => setSayOpen(true)}
           />
           <SideButton
             label={
@@ -321,8 +407,6 @@ function Screen({ onTheme }: { onTheme: () => void }) {
             onPress={() => setSleepOpen(true)}
           />
         </View>
-        {/* An iPhone does not let an app change its volume. */}
-        {Platform.OS === "ios" ? null : <VolumeBar volume={volume} />}
         <Text
           style={[styles.notice, !notice && small && styles.noNotice]}
           accessibilityLiveRegion="polite"
@@ -330,6 +414,30 @@ function Screen({ onTheme }: { onTheme: () => void }) {
           {notice}
         </Text>
       </ScrollView>
+
+      <SharePanel
+        open={shareOpen}
+        onClose={() => setShareOpen(false)}
+        photo={photos[theme.id]}
+        song={{
+          ...{ title, artist: info?.artist ?? "" },
+          ...{ show: info?.show ?? "Telugu Radio", host: info?.host ?? "" },
+        }}
+      />
+      <MapPanel
+        open={mapOpen}
+        onClose={() => setMapOpen(false)}
+        count={info?.listeners ?? ""}
+        fetchPlaces={fetchPlaces}
+      />
+      <SayPanel
+        open={sayOpen}
+        onClose={() => setSayOpen(false)}
+        send={async (draft) => {
+          await say.send({ ...draft, song: song ?? undefined });
+          return draft.kind !== "Feedback" && (await allowNotices());
+        }}
+      />
 
       <Modal
         visible={sleepOpen}
@@ -369,38 +477,129 @@ function Screen({ onTheme }: { onTheme: () => void }) {
   );
 }
 
-/** Telugu needs the phone's own font and taller lines, or vowel signs clip. */
-function Words({
-  text,
-  style,
-  lines = 1,
-  header = false,
-}: {
-  text: string;
-  style: TextStyle;
-  lines?: number;
-  header?: boolean;
-}) {
-  const size = style.fontSize ?? 16;
-  const telugu = isTelugu(text);
+/** False when the phone is set to show less motion. */
+function useMotion() {
+  const [motion, setMotion] = useState(false);
+  useEffect(() => {
+    void AccessibilityInfo.isReduceMotionEnabled().then((less) =>
+      setMotion(!less),
+    );
+    const changes = AccessibilityInfo.addEventListener(
+      "reduceMotionChanged",
+      (less) => setMotion(!less),
+    );
+    return () => changes.remove();
+  }, []);
+  return motion;
+}
+
+/** The photo drifts slowly while the radio plays, and rests when it stops. */
+function Backdrop({ moving }: { moving: boolean }) {
+  const { theme, styles } = useContext(Look);
+  const motion = useMotion();
+  const [drift] = useState(() => new Animated.Value(0));
+  useEffect(() => {
+    if (!moving || !motion) return;
+    const go = (toValue: number) =>
+      Animated.timing(drift, {
+        toValue,
+        duration: 45_000,
+        easing: Easing.inOut(Easing.quad),
+        useNativeDriver: true,
+      }).start(({ finished }) => finished && go(1 - toValue));
+    go(1);
+    return () => drift.stopAnimation();
+  }, [moving, motion, drift]);
+  const between = (outputRange: number[]) =>
+    drift.interpolate({ inputRange: [0, 1], outputRange });
   return (
-    <Text
-      // Android keeps the old font when only the style changes.
-      key={String(telugu)}
-      accessibilityRole={header ? "header" : undefined}
-      numberOfLines={lines}
+    <Animated.Image
+      source={photos[theme.id]}
       style={[
-        style,
-        telugu && {
-          fontFamily: undefined,
-          fontWeight: header ? "700" : "500",
-          letterSpacing: 0,
-          lineHeight: Math.round(size * 1.5),
+        styles.backdrop,
+        {
+          transform: [
+            { scale: between([1, 1.14]) },
+            { translateX: between([0, -14]) },
+          ],
+        },
+      ]}
+      resizeMode="cover"
+      accessible={false}
+    />
+  );
+}
+
+/** A new song comes in softly instead of jumping. Keyed by the song. */
+function Appear({ children }: { children: ReactNode }) {
+  const { styles } = useContext(Look);
+  const [shown] = useState(() => new Animated.Value(0));
+  useEffect(() => {
+    Animated.timing(shown, {
+      toValue: 1,
+      duration: 600,
+      easing: Easing.out(Easing.cubic),
+      useNativeDriver: true,
+    }).start();
+  }, [shown]);
+  const translateY = shown.interpolate({
+    inputRange: [0, 1],
+    outputRange: [12, 0],
+  });
+  return (
+    <Animated.View
+      style={[styles.song, { opacity: shown, transform: [{ translateY }] }]}
+    >
+      {children}
+    </Animated.View>
+  );
+}
+
+/** Light behind the play button; it breathes while there is sound. */
+function Glow({ on }: { on: boolean }) {
+  const { theme, styles } = useContext(Look);
+  const motion = useMotion();
+  const [breath] = useState(() => new Animated.Value(0));
+  useEffect(() => {
+    if (!on || !motion) return;
+    const half = (toValue: number) =>
+      Animated.timing(breath, {
+        toValue,
+        duration: 1900,
+        easing: Easing.inOut(Easing.sin),
+        useNativeDriver: true,
+      });
+    const loop = Animated.loop(Animated.sequence([half(1), half(0)]));
+    loop.start();
+    return () => {
+      loop.stop();
+      half(0).start();
+    };
+  }, [on, motion, breath]);
+  const between = (outputRange: number[]) =>
+    breath.interpolate({ inputRange: [0, 1], outputRange });
+  return (
+    <Animated.View
+      pointerEvents="none"
+      style={[
+        styles.glow,
+        {
+          opacity: on ? between([0.55, 1]) : 0.35,
+          transform: [{ scale: between([0.92, 1.12]) }],
         },
       ]}
     >
-      {text}
-    </Text>
+      <Svg width="100%" height="100%">
+        <Defs>
+          <RadialGradient id="glow">
+            <Stop offset={0.4} stopColor={theme.play[2]} stopOpacity={0.6} />
+            <Stop offset={0.7} stopColor={theme.play[2]} stopOpacity={0.18} />
+            <Stop offset={1} stopColor={theme.play[2]} stopOpacity={0} />
+          </RadialGradient>
+        </Defs>
+        <Circle cx="50%" cy="50%" r="50%" fill="url(#glow)" />
+      </Svg>
+    </Animated.View>
   );
 }
 
@@ -559,6 +758,63 @@ function PlayButton({
   );
 }
 
+const thumbs = {
+  up: "M7 10v11M7 10l4.2-7.4a1 1 0 0 1 .9-.5 2.4 2.4 0 0 1 2.4 2.9L13.7 9H19a2.2 2.2 0 0 1 2.2 2.7l-1.6 7A2.8 2.8 0 0 1 16.9 21H4.8A1.8 1.8 0 0 1 3 19.2v-7.4A1.8 1.8 0 0 1 4.8 10Z",
+  down: "M7 14V3M7 14l4.2 7.4a1 1 0 0 0 .9.5 2.4 2.4 0 0 0 2.4-2.9L13.7 15H19a2.2 2.2 0 0 0 2.2-2.7l-1.6-7A2.8 2.8 0 0 0 16.9 3H4.8A1.8 1.8 0 0 0 3 4.8v7.4A1.8 1.8 0 0 0 4.8 14Z",
+};
+
+/** Like or dislike the song on air. Keyed by song, so each starts fresh. */
+function Thumb({ song, vote }: { song?: string | null; vote: Vote }) {
+  const { theme, styles } = useContext(Look);
+  const chosen = useSyncExternalStore(
+    voted.watch,
+    () => (song ? say.voteFor(song) : null) === vote,
+  );
+  const [pop] = useState(() => new Animated.Value(1));
+  const press = () => {
+    if (!song) return;
+    pop.setValue(0.7);
+    Animated.spring(pop, {
+      toValue: 1,
+      friction: 4,
+      useNativeDriver: true,
+    }).start();
+    say
+      .vote(song, vote)
+      .catch(() => {})
+      .finally(voted.changed);
+    voted.changed();
+  };
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={
+        vote === "up" ? "I like this song" : "I don’t like this song"
+      }
+      accessibilityState={{ selected: chosen, disabled: !song }}
+      disabled={!song}
+      onPress={press}
+      style={[
+        styles.opinion,
+        chosen && styles.opinionOn,
+        !song && styles.faint,
+      ]}
+    >
+      <Animated.View style={{ transform: [{ scale: pop }] }}>
+        <Svg width={26} height={26} viewBox="0 0 24 24" fill="none">
+          <Path
+            d={thumbs[vote]}
+            stroke={chosen ? theme.base : theme.text}
+            strokeWidth={1.8}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        </Svg>
+      </Animated.View>
+    </Pressable>
+  );
+}
+
 function SideButton({
   label,
   name,
@@ -669,6 +925,24 @@ function VolumeBar({ volume }: { volume: Volume }) {
   );
 }
 
+/** The iPhone's own slider and its button for AirPlay and Bluetooth. */
+function PhoneSound() {
+  const { theme, styles } = useContext(Look);
+  return (
+    <View style={styles.sound}>
+      <SystemVolume
+        style={styles.slider}
+        fill={theme.fill}
+        empty={theme.empty}
+      />
+      <SpeakerButton
+        style={styles.soundButton}
+        colors={[theme.soft, theme.accent]}
+      />
+    </View>
+  );
+}
+
 function SoundButton({
   name,
   waves,
@@ -698,265 +972,3 @@ function SoundButton({
     </Pressable>
   );
 }
-
-// Android knows a font by its file, an iPhone by the name inside it.
-const font = (file: string, name: string) =>
-  Platform.OS === "ios" ? name : file;
-const body = font("PlusJakartaSans_500Medium", "PlusJakartaSans-Medium");
-const semi = font("PlusJakartaSans_600SemiBold", "PlusJakartaSans-SemiBold");
-const bold = font("PlusJakartaSans_700Bold", "PlusJakartaSans-Bold");
-const display = font("Outfit_700Bold", "Outfit-Bold");
-const heavy = font("Outfit_800ExtraBold", "Outfit-ExtraBold");
-const THUMB = 24;
-
-const shadowOf = ({ shadow }: Theme) => ({
-  textShadowColor: shadow.color,
-  textShadowOffset: { width: 0, height: shadow.y },
-  textShadowRadius: shadow.blur,
-});
-
-const makeStyles = (theme: Theme) =>
-  StyleSheet.create({
-    page: { flex: 1, backgroundColor: theme.base },
-    backdrop: { ...StyleSheet.absoluteFill, width: "100%", height: "100%" },
-    header: {
-      flexDirection: "row",
-      alignItems: "center",
-      gap: 9,
-      paddingHorizontal: 18,
-    },
-    logo: { width: 36, height: 36 },
-    brand: {
-      fontFamily: heavy,
-      fontSize: 20,
-      lineHeight: 24,
-      color: theme.text,
-    },
-    brandSmall: {
-      fontFamily: bold,
-      fontSize: 10,
-      letterSpacing: 1,
-      color: theme.soft,
-    },
-    brandCopy: { flex: 1 },
-    themeButton: {
-      minHeight: 44,
-      justifyContent: "center",
-      paddingHorizontal: 14,
-      borderRadius: 999,
-      backgroundColor: theme.subtle,
-    },
-    themeText: { fontFamily: semi, fontSize: 13.5, color: theme.text },
-    scroll: { flex: 1 },
-    stage: {
-      flexGrow: 1,
-      paddingTop: 12,
-      justifyContent: "flex-end",
-      alignItems: "center",
-      width: "100%",
-      maxWidth: 480,
-      alignSelf: "center",
-      paddingHorizontal: 20,
-    },
-    showRow: {
-      flexDirection: "row",
-      flexWrap: "wrap",
-      alignItems: "center",
-      justifyContent: "center",
-      gap: 8,
-    },
-    badge: {
-      flexDirection: "row",
-      alignItems: "center",
-      gap: 6,
-      paddingHorizontal: 11,
-      paddingVertical: 5,
-      borderRadius: 999,
-      backgroundColor: theme.subtle,
-    },
-    badgeLive: { backgroundColor: theme.live },
-    badgeText: {
-      fontFamily: bold,
-      fontSize: 11.5,
-      letterSpacing: 0.9,
-      color: theme.text,
-    },
-    badgeTextLive: { color: "#fff" },
-    bars: { flexDirection: "row", alignItems: "center", gap: 2, height: 11 },
-    bar: { width: 2.2, borderRadius: 2, backgroundColor: theme.text },
-    barLit: { backgroundColor: "#fff" },
-    show: {
-      ...shadowOf(theme),
-      fontFamily: display,
-      fontSize: 17.5,
-      color: theme.accent,
-      textAlign: "center",
-    },
-    host: {
-      ...shadowOf(theme),
-      fontFamily: body,
-      fontSize: 14,
-      color: theme.muted,
-      marginTop: 5,
-      textAlign: "center",
-    },
-    title: {
-      ...shadowOf(theme),
-      fontFamily: heavy,
-      fontSize: 38,
-      lineHeight: 44,
-      letterSpacing: -1,
-      color: theme.text,
-      textAlign: "center",
-      marginTop: 10,
-    },
-    titleLong: {
-      ...shadowOf(theme),
-      fontFamily: heavy,
-      fontSize: 31,
-      lineHeight: 37,
-      letterSpacing: -0.8,
-      color: theme.text,
-      textAlign: "center",
-      marginTop: 10,
-    },
-    artist: {
-      ...shadowOf(theme),
-      fontFamily: body,
-      fontSize: 17,
-      lineHeight: 23,
-      color: theme.soft,
-      textAlign: "center",
-      marginTop: 5,
-    },
-    timing: { width: "100%", marginTop: 16 },
-    track: {
-      height: 6,
-      borderRadius: 3,
-      overflow: "hidden",
-      backgroundColor: theme.empty,
-    },
-    fill: { height: "100%", borderRadius: 3, backgroundColor: theme.fill },
-    times: {
-      flexDirection: "row",
-      justifyContent: "space-between",
-      marginTop: 6,
-    },
-    time: {
-      fontFamily: semi,
-      fontSize: 13,
-      color: theme.soft,
-      fontVariant: ["tabular-nums"],
-    },
-    transport: {
-      flexDirection: "row",
-      alignItems: "center",
-      justifyContent: "center",
-      gap: 30,
-      marginTop: 20,
-    },
-    transportSmall: { marginTop: 10, gap: 24 },
-    sound: {
-      flexDirection: "row",
-      alignItems: "center",
-      gap: 8,
-      width: "100%",
-      maxWidth: 380,
-      marginTop: 14,
-    },
-    soundButton: {
-      width: 44,
-      height: 44,
-      borderRadius: 22,
-      alignItems: "center",
-      justifyContent: "center",
-    },
-    slider: { flex: 1, height: 44, justifyContent: "center" },
-    thumb: {
-      position: "absolute",
-      width: THUMB,
-      height: THUMB,
-      borderRadius: THUMB / 2,
-      backgroundColor: "#fff",
-      elevation: 4,
-    },
-    side: {
-      minWidth: 64,
-      minHeight: 56,
-      alignItems: "center",
-      justifyContent: "center",
-      gap: 5,
-      borderRadius: 14,
-    },
-    sideText: {
-      fontFamily: semi,
-      fontSize: 12.5,
-      fontVariant: ["tabular-nums"],
-    },
-    play: { width: 92, height: 92 },
-    playPressed: { transform: [{ scale: 0.94 }] },
-    spinner: {
-      position: "absolute",
-      top: -8,
-      left: -8,
-      right: -8,
-      bottom: -8,
-      borderRadius: 54,
-      borderWidth: 3,
-      borderColor: theme.border,
-      borderTopColor: theme.accent,
-    },
-    pressed: { backgroundColor: theme.pressed },
-    notice: {
-      fontFamily: body,
-      fontSize: 13.5,
-      lineHeight: 19,
-      minHeight: 42,
-      marginTop: 8,
-      paddingBottom: 4,
-      color: theme.soft,
-      textAlign: "center",
-    },
-    overlay: {
-      flex: 1,
-      alignItems: "center",
-      justifyContent: "center",
-      backgroundColor: "rgba(9,5,15,0.6)",
-    },
-    menu: {
-      minWidth: 220,
-      padding: 10,
-      borderRadius: 18,
-      borderWidth: 1,
-      borderColor: theme.border,
-      backgroundColor: theme.panel,
-    },
-    menuTitle: {
-      fontFamily: bold,
-      fontSize: 11,
-      letterSpacing: 0.7,
-      color: theme.muted,
-      paddingHorizontal: 12,
-      paddingVertical: 8,
-    },
-    menuItem: {
-      minHeight: 48,
-      justifyContent: "center",
-      paddingHorizontal: 12,
-      borderRadius: 10,
-    },
-    menuText: { fontFamily: semi, fontSize: 16, color: theme.text },
-    noNotice: { minHeight: 0, marginTop: 0, paddingBottom: 0 },
-    menuOff: { color: theme.off },
-  });
-
-const look = (id: Theme["id"]) => {
-  const theme = themeNamed(id);
-  return { theme, styles: makeStyles(theme) };
-};
-const looks = {
-  sunset: look("sunset"),
-  midnight: look("midnight"),
-  chai: look("chai"),
-};
-const Look = createContext<ReturnType<typeof look>>(looks.sunset);
