@@ -105,23 +105,26 @@ const makeStyles = (theme: Theme) =>
       flexDirection: "row",
       alignItems: "center",
       justifyContent: "center",
-      gap: 7,
-      marginTop: 7,
+      gap: 12,
+      maxWidth: "100%",
+      marginTop: 14,
     },
+    hostWords: { flexShrink: 1, gap: 2 },
+    faces: { flexDirection: "row" },
     face: {
-      width: 34,
-      height: 34,
-      borderRadius: 17,
-      borderWidth: 1.5,
+      width: 46,
+      height: 46,
+      borderRadius: 23,
+      borderWidth: 2,
       borderColor: theme.accent,
     },
+    faceNext: { marginLeft: -12 },
     crowdPill: {
       flexDirection: "row",
       alignItems: "center",
       gap: 7,
-      minHeight: 34,
-      marginTop: 10,
-      paddingHorizontal: 14,
+      minHeight: 30,
+      paddingHorizontal: 12,
       borderRadius: 999,
       borderWidth: 1,
       borderColor: theme.border,
@@ -338,10 +341,15 @@ const makeStyles = (theme: Theme) =>
       fontFamily: body,
       fontSize: 13.5,
       lineHeight: 19,
-      minHeight: 42,
-      marginTop: 8,
-      paddingBottom: 4,
-      color: theme.soft,
+      alignSelf: "center",
+      maxWidth: "90%",
+      marginTop: 12,
+      paddingVertical: 8,
+      paddingHorizontal: 16,
+      borderRadius: 18,
+      overflow: "hidden",
+      color: theme.text,
+      backgroundColor: theme.panel,
       textAlign: "center",
     },
     overlay: {
@@ -477,7 +485,7 @@ const makeStyles = (theme: Theme) =>
       color: theme.off,
       marginBottom: 6,
     },
-    noNotice: { minHeight: 0, marginTop: 0, paddingBottom: 0 },
+    noNotice: { height: 0, marginTop: 0, paddingVertical: 0 },
     menuOff: { color: theme.off },
   });
 
@@ -506,6 +514,8 @@ export function Words({
 }) {
   const size = style.fontSize ?? 16;
   const telugu = isTelugu(text);
+  // An iPhone cuts the shadow off at the text's edge, which looks like a box.
+  const room = Platform.OS === "ios" ? (style.textShadowRadius ?? 0) * 2 : 0;
   return (
     <Text
       // Android keeps the old font when only the style changes.
@@ -519,6 +529,12 @@ export function Words({
           fontWeight: header ? "700" : "500",
           letterSpacing: 0,
           lineHeight: Math.round(size * 1.5),
+        },
+        room > 0 && {
+          padding: room,
+          marginTop: Number(style.marginTop ?? 0) - room,
+          marginBottom: -room,
+          marginHorizontal: -room,
         },
       ]}
     >

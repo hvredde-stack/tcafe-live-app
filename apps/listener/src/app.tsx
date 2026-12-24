@@ -260,6 +260,7 @@ function Screen({ onTheme }: { onTheme: () => void }) {
   // Votes go by the station's own name for the song.
   const song = view.station?.live ? view.station.currentTrack?.title : null;
 
+  const hosts = facesOf(info?.host ?? "");
   return (
     <View style={styles.page}>
       <Backdrop moving={badge.heard} />
@@ -304,11 +305,18 @@ function Screen({ onTheme }: { onTheme: () => void }) {
         </Pressable>
       </View>
 
+      <Text
+        style={[styles.notice, !notice && styles.noNotice]}
+        accessibilityLiveRegion="polite"
+      >
+        {notice}
+      </Text>
+
       <ScrollView
         style={styles.scroll}
         contentContainerStyle={[
           styles.stage,
-          { paddingBottom: insets.bottom + (small ? 12 : 22) },
+          { paddingBottom: Math.max(insets.bottom + 4, 16) },
         ]}
         alwaysBounceVertical={false}
       >
@@ -325,22 +333,23 @@ function Screen({ onTheme }: { onTheme: () => void }) {
               {badge.label.toUpperCase()}
             </Text>
           </View>
-          <Words text={info?.show ?? "Telugu Radio"} style={styles.show} />
+          {view.station?.live ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityHint="Shows a map of listeners"
+              onPress={() => setMapOpen(true)}
+              style={({ pressed }) => [
+                styles.crowdPill,
+                pressed && styles.pressed,
+              ]}
+            >
+              <View style={styles.crowdDot} />
+              <Text style={styles.crowdText} maxFontSizeMultiplier={1.4}>
+                {info?.listeners || "Who’s listening?"}
+              </Text>
+            </Pressable>
+          ) : null}
         </View>
-        {info?.host ? (
-          <View style={styles.hostRow}>
-            {facesOf(info.host).map(({ name, picture }) => (
-              <Image
-                key={name}
-                source={picture}
-                style={styles.face}
-                accessible={false}
-              />
-            ))}
-            <Words text={info.host} style={styles.host} />
-          </View>
-        ) : null}
-
         <Appear key={title}>
           <Words
             header
@@ -352,22 +361,38 @@ function Screen({ onTheme }: { onTheme: () => void }) {
             <Words text={info.artist} lines={2} style={styles.artist} />
           ) : null}
         </Appear>
-        {view.station?.live ? (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityHint="Shows a map of listeners"
-            onPress={() => setMapOpen(true)}
-            style={({ pressed }) => [
-              styles.crowdPill,
-              pressed && styles.pressed,
-            ]}
-          >
-            <View style={styles.crowdDot} />
-            <Text style={styles.crowdText} maxFontSizeMultiplier={1.4}>
-              {info?.listeners || "Who’s listening?"}
-            </Text>
-          </Pressable>
-        ) : null}
+        <View style={styles.hostRow}>
+          {hosts.length ? (
+            <View style={styles.faces}>
+              {hosts.map(({ name, picture }, index) => (
+                <Image
+                  key={name}
+                  source={picture}
+                  style={[styles.face, index > 0 && styles.faceNext]}
+                  accessible={false}
+                />
+              ))}
+            </View>
+          ) : null}
+          <View style={styles.hostWords}>
+            <Words
+              text={info?.show ?? "Telugu Radio"}
+              style={{
+                ...styles.show,
+                textAlign: hosts.length ? "left" : "center",
+              }}
+            />
+            {info?.host ? (
+              <Words
+                text={info.host}
+                style={{
+                  ...styles.host,
+                  textAlign: hosts.length ? "left" : "center",
+                }}
+              />
+            ) : null}
+          </View>
+        </View>
 
         {view.station?.clock && view.signal !== "offline" ? (
           <Progress clock={view.station.clock} />
@@ -407,12 +432,6 @@ function Screen({ onTheme }: { onTheme: () => void }) {
             onPress={() => setSleepOpen(true)}
           />
         </View>
-        <Text
-          style={[styles.notice, !notice && small && styles.noNotice]}
-          accessibilityLiveRegion="polite"
-        >
-          {notice}
-        </Text>
       </ScrollView>
 
       <SharePanel

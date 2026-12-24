@@ -24,10 +24,10 @@ export const themes = [
     scrim: [
       [0, "#0e0916", 0.46],
       [0.22, "#0e0916", 0],
-      [0.38, "#0e0816", 0],
-      [0.56, "#0e0816", 0.52],
-      [0.76, "#0b0712", 0.86],
-      [1, "#09050f", 0.95],
+      [0.28, "#0e0816", 0],
+      [0.42, "#0e0816", 0.7],
+      [0.56, "#0b0712", 0.92],
+      [1, "#09050f", 0.97],
     ],
   },
   {
@@ -54,10 +54,10 @@ export const themes = [
     scrim: [
       [0, "#060b20", 0.48],
       [0.22, "#060b20", 0],
-      [0.4, "#050818", 0],
-      [0.58, "#050818", 0.5],
-      [0.78, "#040714", 0.84],
-      [1, "#040714", 0.95],
+      [0.28, "#050818", 0],
+      [0.42, "#050818", 0.7],
+      [0.56, "#040714", 0.92],
+      [1, "#040714", 0.97],
     ],
   },
   {
@@ -84,10 +84,10 @@ export const themes = [
     scrim: [
       [0, "#fff8ee", 0.56],
       [0.22, "#fff8ee", 0],
-      [0.38, "#fef2e2", 0],
-      [0.56, "#fef2e2", 0.56],
-      [0.76, "#fdefde", 0.88],
-      [1, "#fceddb", 0.96],
+      [0.28, "#fef2e2", 0],
+      [0.42, "#fef2e2", 0.8],
+      [0.56, "#fdefde", 0.95],
+      [1, "#fceddb", 0.98],
     ],
   },
 ] as const;
@@ -110,7 +110,7 @@ export function themeAfter(theme: Theme): Theme {
 export function shadeFor(theme: Theme, small: boolean) {
   return theme.scrim.map(([offset, color, opacity], index) => ({
     offset:
-      small && index > 1 && offset < 1 ? Math.max(0.22, offset - 0.2) : offset,
+      small && index > 1 && offset < 1 ? Math.max(0.22, offset - 0.12) : offset,
     color,
     opacity,
   }));

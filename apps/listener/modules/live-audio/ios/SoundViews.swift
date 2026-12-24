@@ -20,6 +20,11 @@ class SystemVolume: ExpoView {
     let height = volume.sizeThatFits(bounds.size).height
     volume.frame = CGRect(
       x: 0, y: (bounds.height - height) / 2, width: bounds.width, height: height)
+    // Apple does not put the slider in the middle of its own view.
+    volume.layoutIfNeeded()
+    if let slider = volume.subviews.first(where: { $0 is UISlider }) {
+      volume.frame.origin.y = bounds.midY - slider.frame.midY
+    }
     paint()
   }
 
