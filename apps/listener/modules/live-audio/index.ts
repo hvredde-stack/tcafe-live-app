@@ -1,12 +1,16 @@
 import { requireNativeModule } from "expo";
 import type { NativeModule } from "expo";
+import type { CarDetails } from "../../src/car";
 import type { AudioSnapshot } from "../../src/radio";
+import type { Vote } from "../../src/say";
 
 declare class LiveAudio extends NativeModule<{
   onChange(snapshot: AudioSnapshot): void;
   onOnline(): void;
   /** Play was pressed in the car before the app knew the stream. */
   onPlay(): void;
+  /** A thumb was pressed in the car. iPhone only. */
+  onVote(pressed: { vote: Vote }): void;
   onVolume(change: { level: number }): void;
 }> {
   current(): Promise<AudioSnapshot>;
@@ -26,6 +30,8 @@ declare class LiveAudio extends NativeModule<{
   allowNotices(): Promise<boolean>;
   notify(title: string, body: string): void;
   setNowPlaying(title: string, artist: string, show: string): void;
+  /** The show, its picture and the thumbs in the car. iPhone only. */
+  setDetails?(details: CarDetails): void;
 }
 
 export default requireNativeModule<LiveAudio>("LiveAudio");

@@ -161,7 +161,8 @@ class LivePlayer private constructor(private val context: Context) :
     metadata = MediaMetadata.Builder()
       .setTitle(title)
       .setArtist(artist.ifEmpty { show })
-      .setAlbumTitle(show)
+      // Without a singer the show already has the second line.
+      .setAlbumTitle(if (artist.isEmpty()) "TCafe Live" else show)
       .setStation("TCafe Live")
       .setMediaType(MediaMetadata.MEDIA_TYPE_RADIO_STATION)
       .setArtworkData(artwork, MediaMetadata.PICTURE_TYPE_FRONT_COVER)

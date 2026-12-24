@@ -377,6 +377,12 @@ export function talkingNow(station: Station) {
 /** Talks after a song have a subject, so listeners can like them too. */
 export const isTalk = (title: string) => /\s·\sAfter-song RJ$/i.test(title);
 
+/** What is on air that listeners can like, by the station's own name for it. */
+export function opinionOn(station: Station | null) {
+  const title = station?.live ? station.currentTrack?.title : null;
+  return title && (!talkingNow(station!) || isTalk(title)) ? title : null;
+}
+
 export function describeStation(station: Station) {
   const show = station.live ? station.currentShow : null;
   const track = station.live ? station.currentTrack : null;

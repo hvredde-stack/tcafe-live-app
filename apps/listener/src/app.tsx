@@ -6,6 +6,7 @@ import {
   useSyncExternalStore,
 } from "react";
 import type { ReactNode } from "react";
+import type { ImageSourcePropType } from "react-native";
 import {
   Animated,
   AppState,
@@ -37,6 +38,7 @@ import Svg, {
 } from "react-native-svg";
 import { statusPath } from "@radio/station-contract";
 import logo from "../assets/logo.png";
+import chai from "../assets/singing-chai.webp";
 import liveAudio from "../modules/live-audio";
 import { SpeakerButton, SystemVolume } from "../modules/live-audio/views";
 import {
@@ -45,16 +47,17 @@ import {
   createRadio,
   describeStation,
   progressAt,
-  isTalk,
+  opinionOn,
   talkingNow,
 } from "./radio";
 import type { Clock, RadioView } from "./radio";
+import { carFor } from "./car";
 import { facesOf } from "./faces";
 import { createListening } from "./listening";
 import { MapPanel } from "./map-panel";
 import { useMotion } from "./motion";
 import { moodFor } from "./mood";
-import { Scene } from "./scene";
+import { pictures, Scene } from "./scene";
 import type { Touch } from "./scene";
 import { SharePanel } from "./share-panel";
 import { Look, looks, THUMB, Words } from "./look";
@@ -130,6 +133,7 @@ const radio = createRadio(
   (next) => {
     view = next;
     screens.forEach((changed) => changed());
+    showInCar();
   },
   { audio: liveAudio, fetchStation },
 );
@@ -173,6 +177,41 @@ const voted = {
   },
 };
 
+function castVote(title: string, vote: Vote) {
+  say
+    .vote(title, vote)
+    .catch(() => {})
+    .finally(voted.changed);
+  voted.changed();
+}
+
+let inCar = "";
+
+/** The car's screen and the lock screen have the listener's own sky. */
+function showInCar() {
+  if (!liveAudio.setDetails) return;
+  const theme = themeNamed(liveAudio.saved("theme"));
+  const { sun, ground } = pictures[theme.id];
+  const address = (picture: ImageSourcePropType) =>
+    Image.resolveAssetSource(picture)?.uri ?? "";
+  const car = carFor(view, say.voteFor);
+  const details = {
+    ...car,
+    sky: theme.air,
+    ...{ sun: address(sun), ground: address(ground), chai: address(chai) },
+    faces: facesOf(car.host).map(({ picture }) => address(picture)),
+  };
+  const key = JSON.stringify(details);
+  if (key === inCar) return;
+  inCar = key;
+  liveAudio.setDetails(details);
+}
+voted.watch(showInCar);
+liveAudio.addListener("onVote", ({ vote }) => {
+  const title = opinionOn(view.station);
+  if (title) castVote(title, vote);
+});
+
 function useRadio() {
   return useSyncExternalStore(
     (changed) => {
@@ -191,6 +230,7 @@ export default function App() {
     const next = themeAfter(theme);
     setTheme(next);
     liveAudio.save("theme", next.id);
+    showInCar();
   };
   return (
     <SafeAreaProvider>
@@ -261,7 +301,7 @@ function Screen({ onTheme }: { onTheme: () => void }) {
   const onAir = view.station?.live ? view.station.currentTrack?.title : null;
   const talking = Boolean(view.station && talkingNow(view.station));
   const song = talking ? null : onAir;
-  const opinion = onAir && (!talking || isTalk(onAir)) ? onAir : null;
+  const opinion = opinionOn(view.station);
   const liked = useSyncExternalStore(voted.watch, () =>
     song && say.voteFor(song) === "up" ? song : null,
   );
@@ -760,11 +800,7 @@ function Thumb({
       friction: 4,
       useNativeDriver: true,
     }).start();
-    say
-      .vote(song, vote)
-      .catch(() => {})
-      .finally(voted.changed);
-    voted.changed();
+    castVote(song, vote);
   };
   return (
     <Pressable

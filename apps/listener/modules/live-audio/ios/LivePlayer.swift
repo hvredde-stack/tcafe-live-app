@@ -25,15 +25,23 @@ final class LivePlayer {
   private var changed: (([String: Any?]) -> Void)?
   private var online: (() -> Void)?
   private var asked: (() -> Void)?
+  private var voted: ((String) -> Void)?
 
   /// The car's screen follows the song and the play button.
   var songChanged: (() -> Void)?
+  private(set) var details = CarDetails()
+  private(set) var picture: UIImage?
+  private(set) var hosts: UIImage?
+  private let painter = DispatchQueue(label: "org.liveradio.picture", qos: .utility)
 
   private var url: String?
   private var wanted = false
   /// Play was pressed outside the app before it knew the stream.
   private var requested = false
   private var interrupted = false
+  /// The sound was in the car or on headphones, not on the phone's speaker.
+  private var outside = false
+  private var comingBack: DispatchWorkItem?
   private var failed = false
   private var pausedBy: PausedBy?
   private var connection = 0
@@ -65,12 +73,14 @@ final class LivePlayer {
     _ owner: AnyObject,
     changed: @escaping ([String: Any?]) -> Void,
     online: @escaping () -> Void,
-    asked: @escaping () -> Void
+    asked: @escaping () -> Void,
+    voted: @escaping (String) -> Void
   ) {
     watcher = ObjectIdentifier(owner)
     self.changed = changed
     self.online = online
     self.asked = asked
+    self.voted = voted
   }
 
   func unwatch(_ owner: ObjectIdentifier) {
@@ -80,6 +90,7 @@ final class LivePlayer {
     changed = nil
     online = nil
     asked = nil
+    voted = nil
   }
 
   var isWanted: Bool { wanted || requested }
@@ -110,10 +121,17 @@ final class LivePlayer {
     url = streamUrl
     wanted = true
     requested = false
-    interrupted = false
     pausedBy = nil
     // Refused while a phone call has the speaker.
-    if activate() { open() } else { pause(.otherApp) }
+    if activate() {
+      interrupted = false
+      open()
+    } else if interrupted {
+      // Play pressed during the call: the end of it still brings the sound back.
+      publish()
+    } else {
+      pause(.otherApp)
+    }
   }
 
   func pause(_ by: PausedBy) {
@@ -135,16 +153,42 @@ final class LivePlayer {
   func describe(title: String, artist: String, show: String) {
     info[MPMediaItemPropertyTitle] = title
     info[MPMediaItemPropertyArtist] = artist.isEmpty ? show : artist
-    info[MPMediaItemPropertyAlbumTitle] = show
+    // Without a singer the show already has the second line.
+    info[MPMediaItemPropertyAlbumTitle] = artist.isEmpty ? "TCafe Live" : show
     info[MPNowPlayingInfoPropertyIsLiveStream] = true
     info[MPNowPlayingInfoPropertyMediaType] = MPNowPlayingInfoMediaType.audio.rawValue
     if info[MPMediaItemPropertyArtwork] == nil, let image = Self.artwork() {
-      info[MPMediaItemPropertyArtwork] =
-        MPMediaItemArtwork(boundsSize: image.size) { _ in image }
+      info[MPMediaItemPropertyArtwork] = Self.cover(image)
     }
     shownRate = nil
     showOnLockScreen()
     songChanged?()
+  }
+
+  /// A thumb, pressed in the car.
+  func vote(_ vote: String) { voted?(vote) }
+
+  func dress(_ next: CarDetails) {
+    let painted = details.pictureKey
+    details = next
+    songChanged?()
+    guard next.pictureKey != painted else { return }
+    painter.async { [weak self] in
+      let picture = CarPicture.draw(next)
+      let hosts = CarPicture.hosts(next)
+      DispatchQueue.main.async {
+        // The show may have changed again meanwhile.
+        guard let self, self.details.pictureKey == next.pictureKey else { return }
+        self.hosts = hosts
+        if let picture {
+          self.picture = picture
+          self.info[MPMediaItemPropertyArtwork] = Self.cover(picture)
+          self.shownRate = nil
+          self.showOnLockScreen()
+        }
+        self.songChanged?()
+      }
+    }
   }
 
   func snapshot() -> [String: Any] {
@@ -212,6 +256,7 @@ final class LivePlayer {
     changed?(now.mapValues { Optional($0) })
     songChanged?()
     let sounding = phase == "playing"
+    if sounding { outside = !onPhoneSpeaker }
     if sounding || !wanted { mayRest() }
     guard requested || (wanted && !interrupted) else { return }
     let next = DispatchWorkItem { [weak self] in self?.publish() }
@@ -246,6 +291,12 @@ final class LivePlayer {
     (try? session.setActive(true)) != nil
   }
 
+  private var onPhoneSpeaker: Bool {
+    session.currentRoute.outputs.allSatisfy {
+      $0.portType == .builtInSpeaker || $0.portType == .builtInReceiver
+    }
+  }
+
   private func preparePlayer() {
     player = AVPlayer()
     player.allowsExternalPlayback = false
@@ -267,7 +318,8 @@ final class LivePlayer {
     on(AVAudioSession.routeChangeNotification) { player, note in
       let reason = note.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt
       if reason == AVAudioSession.RouteChangeReason.oldDeviceUnavailable.rawValue,
-        player.wanted {
+        // A call moves the sound around as well; comeBack looks after that.
+        player.wanted, !player.interrupted {
         player.pause(.headphones)
       }
     }
@@ -308,6 +360,12 @@ final class LivePlayer {
     else { return }
     switch type {
     case .began:
+      comingBack?.cancel()
+      if #available(iOS 17.0, *),
+        let raw = note.userInfo?[AVAudioSessionInterruptionReasonKey] as? UInt,
+        raw == AVAudioSession.InterruptionReason.routeDisconnected.rawValue {
+        return pause(.headphones)
+      }
       if interrupted { return }
       interrupted = true
       close()
@@ -315,7 +373,7 @@ final class LivePlayer {
     case .ended:
       let raw = note.userInfo?[AVAudioSessionInterruptionOptionKey] as? UInt ?? 0
       let resume = AVAudioSession.InterruptionOptions(rawValue: raw).contains(.shouldResume)
-      if interrupted, resume { takeBack() } else if interrupted { pause(.otherApp) }
+      if interrupted, resume { comeBack(tries: 15) } else if interrupted { pause(.otherApp) }
     @unknown default:
       break
     }
@@ -325,14 +383,29 @@ final class LivePlayer {
   /// listener comes back to the app, it is settled one way or the other.
   private func returned() {
     guard wanted, interrupted else { return }
-    if session.isOtherAudioPlaying { pause(.otherApp) } else { takeBack() }
+    if session.isOtherAudioPlaying { pause(.otherApp) } else { comeBack(tries: 5) }
   }
 
-  private func takeBack() {
-    // Still in a call: the end of it brings the sound back.
-    guard activate() else { return }
-    interrupted = false
-    open()
+  /// Right after a call the phone may still refuse, and the car or the
+  /// headphones need a moment to take the sound again. So it asks every second.
+  private func comeBack(tries: Int) {
+    comingBack?.cancel()
+    guard wanted, interrupted else { return }
+    stayAwake()
+    let allowed = activate()
+    let deviceMissing = outside && onPhoneSpeaker
+    if allowed, !deviceMissing {
+      interrupted = false
+      return open()
+    }
+    if tries > 0 {
+      let next = DispatchWorkItem { [weak self] in self?.comeBack(tries: tries - 1) }
+      comingBack = next
+      return DispatchQueue.main.asyncAfter(deadline: .now() + 1, execute: next)
+    }
+    // Unplugged during the call: do not start aloud on the phone. Still in a
+    // call: the end of it, or opening the app, tries again.
+    if allowed { pause(.headphones) } else { mayRest() }
   }
 
   // MARK: The lock screen
@@ -373,6 +446,19 @@ final class LivePlayer {
     var shown = info
     shown[MPNowPlayingInfoPropertyPlaybackRate] = rate
     MPNowPlayingInfoCenter.default().nowPlayingInfo = shown
+  }
+
+  private static func cover(_ image: UIImage) -> MPMediaItemArtwork {
+    MPMediaItemArtwork(boundsSize: image.size) { fit(image, $0) }
+  }
+
+  /// iOS expects the size it asked for: the car's small card needs a small one.
+  /// Called on a background thread.
+  private static func fit(_ image: UIImage, _ size: CGSize) -> UIImage {
+    guard size.width > 0, size.height > 0, size != image.size else { return image }
+    return UIGraphicsImageRenderer(size: size).image { _ in
+      image.draw(in: CGRect(origin: .zero, size: size))
+    }
   }
 
   static func artwork() -> UIImage? {

@@ -10,7 +10,7 @@ public class LiveAudioModule: Module {
 
   public func definition() -> ModuleDefinition {
     Name("LiveAudio")
-    Events("onChange", "onOnline", "onPlay", "onVolume")
+    Events("onChange", "onOnline", "onPlay", "onVote", "onVolume")
 
     OnCreate {
       let session = AVAudioSession.sharedInstance()
@@ -23,7 +23,8 @@ public class LiveAudioModule: Module {
           self,
           changed: { [weak self] in self?.sendEvent("onChange", $0) },
           online: { [weak self] in self?.sendEvent("onOnline") },
-          asked: { [weak self] in self?.sendEvent("onPlay") }
+          asked: { [weak self] in self?.sendEvent("onPlay") },
+          voted: { [weak self] in self?.sendEvent("onVote", ["vote": $0]) }
         )
       }
     }
@@ -80,6 +81,9 @@ public class LiveAudioModule: Module {
     }
     Function("setNowPlaying") { (title: String, artist: String, show: String) in
       self.onMain { LivePlayer.shared.describe(title: title, artist: artist, show: show) }
+    }
+    Function("setDetails") { (details: CarDetails) in
+      self.onMain { LivePlayer.shared.dress(details) }
     }
   }
 }

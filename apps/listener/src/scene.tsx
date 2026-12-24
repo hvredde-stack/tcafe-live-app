@@ -31,10 +31,10 @@ import sunSunset from "../assets/scenery/sun-sunset.webp";
 import { Look } from "./look";
 import { useMotion } from "./motion";
 
-const pictures = {
-  sunset: { ground: groundSunset, cloud: cloudSunset },
-  midnight: { ground: groundMidnight, cloud: cloudMidnight },
-  chai: { ground: groundChai, cloud: cloudChai },
+export const pictures = {
+  sunset: { ground: groundSunset, cloud: cloudSunset, sun: sunSunset },
+  midnight: { ground: groundMidnight, cloud: cloudMidnight, sun: moon },
+  chai: { ground: groundChai, cloud: cloudChai, sun: sunChai },
 };
 
 /** Where the listener touched the sky; `id` tells touches apart. */
