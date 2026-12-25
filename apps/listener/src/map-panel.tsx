@@ -103,7 +103,7 @@ function Places({
         {said}
       </Text>
       <Text style={styles.small}>
-        Places are rough. The app never asks for your location.
+        Places are rough and never come from your phone’s location.
       </Text>
     </>
   );

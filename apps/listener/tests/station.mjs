@@ -127,6 +127,12 @@ createServer((request, response) => {
         { name: "Mumbai", lat: 19.08, lon: 72.88, share: 0.1 },
       ],
     });
+  if (url.pathname === "/api/temperature" && state.api) {
+    note(`temperature ${url.search}`);
+    // Made up, but colder in the north.
+    const lat = Number(url.searchParams.get("lat"));
+    return json(response, { celsius: 30 - Math.abs(lat) * 0.75 });
+  }
   if (url.pathname === "/api/votes" || url.pathname === "/api/reactions") {
     let body = "";
     request.on("data", (chunk) => (body += chunk));

@@ -3,6 +3,7 @@ import type { NativeModule } from "expo";
 import type { CarDetails } from "../../src/car";
 import type { AudioSnapshot } from "../../src/radio";
 import type { Vote } from "../../src/say";
+import type { Found } from "../../src/weather";
 
 declare class LiveAudio extends NativeModule<{
   onChange(snapshot: AudioSnapshot): void;
@@ -29,6 +30,11 @@ declare class LiveAudio extends NativeModule<{
   /** iPhone only; Android asks with PermissionsAndroid. */
   allowNotices(): Promise<boolean>;
   notify(title: string, body: string): void;
+  /**
+   * Roughly where the phone is. An iPhone asks the listener itself and may say
+   * "refused"; Android asks with PermissionsAndroid.
+   */
+  place(): Promise<Found>;
   setNowPlaying(title: string, artist: string, show: string): void;
   /** The show, its picture and the thumbs in the car. */
   setDetails(details: CarDetails): void;

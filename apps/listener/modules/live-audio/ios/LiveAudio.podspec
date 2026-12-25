@@ -11,7 +11,7 @@ Pod::Spec.new do |s|
   s.static_framework = true
   s.dependency 'ExpoModulesCore'
   s.pod_target_xcconfig = { 'DEFINES_MODULE' => 'YES' }
-  s.frameworks = 'AVKit', 'CarPlay', 'MediaPlayer'
+  s.frameworks = 'AVKit', 'CarPlay', 'CoreLocation', 'MediaPlayer'
   s.source_files = '*.swift'
   s.resource_bundles = { 'LiveAudioAssets' => ['assets/*.png'] }
 end

@@ -1,5 +1,6 @@
 import { useContext, useEffect, useRef, useState } from "react";
 import { Animated, Easing, Pressable, Text } from "react-native";
+import type { ReactNode } from "react";
 import type { GestureResponderEvent } from "react-native";
 import Svg, {
   Defs,
@@ -169,6 +170,7 @@ export function SingingChai({
   onHeart,
   onFeet,
   onSky,
+  sky,
 }: {
   mood: Mood;
   small: boolean;
@@ -180,6 +182,8 @@ export function SingingChai({
   onFeet: (y: number) => void;
   /** A tap beside it. */
   onSky: (event: GestureResponderEvent) => void;
+  /** What hangs in the sky behind it. */
+  sky: ReactNode;
 }) {
   const { styles } = useContext(Look);
   const motion = useMotion();
@@ -221,6 +225,7 @@ export function SingingChai({
       }
       accessible={false}
     >
+      {sky}
       <Pressable
         accessibilityRole="button"
         accessibilityLabel="Singing chai"

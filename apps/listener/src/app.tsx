@@ -12,6 +12,7 @@ import {
   AppState,
   Easing,
   Image,
+  Linking,
   Modal,
   PermissionsAndroid,
   Platform,
@@ -53,6 +54,7 @@ import {
 import type { Clock, RadioView } from "./radio";
 import { carFor } from "./car";
 import { facesOf } from "./faces";
+import { Here } from "./here";
 import { createListening } from "./listening";
 import { MapPanel } from "./map-panel";
 import { useMotion } from "./motion";
@@ -69,6 +71,8 @@ import { TimeOfDay } from "./time-of-day";
 import { themeAfter, themeNamed } from "./themes";
 import { levelAt, muteTarget, nudged, volumeReported } from "./volume";
 import type { Volume } from "./volume";
+import { parseTemperature, temperatureQuery } from "./weather";
+import type { Found, Place } from "./weather";
 
 const stationUrl =
   process.env.EXPO_PUBLIC_STATION_URL?.replace(/\/$/, "") ||
@@ -101,6 +105,8 @@ function fetchFromStation(path: string, body?: object): Promise<unknown> {
 
 const fetchStation = () => fetchFromStation(statusPath);
 const fetchPlaces = () => fetchFromStation("/api/listeners/places");
+const fetchTemperature = (place: Place) =>
+  fetchFromStation(temperatureQuery(place)).then(parseTemperature);
 
 function noticeFor(view: RadioView) {
   if (view.signal === "offline")
@@ -165,6 +171,39 @@ async function allowNotices() {
   );
   return answer === PermissionsAndroid.RESULTS.GRANTED;
 }
+
+/**
+ * Asks for the location at the first opening and after a tap. When the phone
+ * no longer asks, a tap opens its settings, but never right after a no.
+ */
+async function locate(tapped: boolean): Promise<Found> {
+  if (Platform.OS === "android") {
+    const { RESULTS, PERMISSIONS } = PermissionsAndroid;
+    const permission = PERMISSIONS.ACCESS_COARSE_LOCATION;
+    if (!(await PermissionsAndroid.check(permission))) {
+      const before = liveAudio.saved("asked-place");
+      if (!tapped && before) return "refused";
+      const answer = await PermissionsAndroid.request(permission);
+      liveAudio.save("asked-place", answer);
+      if (tapped && answer === before && answer === RESULTS.NEVER_ASK_AGAIN)
+        await Linking.openSettings();
+      if (answer !== RESULTS.GRANTED) return "refused";
+    }
+  }
+  const place = await liveAudio.place();
+  if (tapped && place === "refused") await Linking.openSettings();
+  // Allowed, but the location of the whole phone is off.
+  if (
+    tapped &&
+    !place &&
+    Platform.OS === "android" &&
+    !liveAudio.saved("place")
+  )
+    await Linking.sendIntent("android.settings.LOCATION_SOURCE_SETTINGS");
+  return place;
+}
+const savedOnPhone = (key: string) => liveAudio.saved(key);
+const saveOnPhone = (key: string, value: string) => liveAudio.save(key, value);
 
 // The music may already be playing from before the app was reopened.
 void liveAudio.current().then(radio.audioChanged);
@@ -368,6 +407,15 @@ function Screen({ onTheme }: { onTheme: () => void }) {
           onFeet={(feet) => setRoom((old) => ({ ...old, feet }))}
           onSky={({ nativeEvent: { pageX, pageY } }) =>
             setTouch((old) => ({ id: (old?.id ?? 0) + 1, x: pageX, y: pageY }))
+          }
+          sky={
+            <Here
+              small={small}
+              locate={locate}
+              fetchTemperature={fetchTemperature}
+              saved={savedOnPhone}
+              save={saveOnPhone}
+            />
           }
         />
         <View style={styles.showRow}>

@@ -21,6 +21,13 @@ export const heavy = font("Outfit_800ExtraBold", "Outfit-ExtraBold");
 export const SHEET_TUCK = 60;
 export const THUMB = 24;
 
+/** Keeps words in the sky easy to read when a cloud passes. */
+const hereShadow = ({ light }: Theme) => ({
+  textShadowColor: light ? "rgba(255,255,255,0.8)" : "rgba(0,0,0,0.45)",
+  textShadowOffset: { width: 0, height: 1 },
+  textShadowRadius: 5,
+});
+
 /**
  * Sizes follow Apple's guidelines: 17 for normal text and the steps 34, 28,
  * 22, 20, 17, 15, 13, 12 and 11 around it, never smaller than 11, and at
@@ -122,6 +129,42 @@ const makeStyles = (theme: Theme) =>
     },
     hostWords: { flexShrink: 1, gap: 2, marginLeft: 4 },
     chai: { flexGrow: 1, width: "100%", marginBottom: 12 },
+    // In the sky above its head; on a small phone beside it, on the grass
+    // below the house.
+    here: {
+      position: "absolute",
+      top: 0,
+      maxWidth: "100%",
+      minHeight: 44,
+      flexDirection: "row",
+      alignItems: "center",
+      alignSelf: "center",
+      gap: 7,
+    },
+    hereSmall: {
+      ...{ alignSelf: "flex-end", flexDirection: "column", gap: 0 },
+      ...{ top: "auto", bottom: 0 },
+      maxWidth: "36%",
+    },
+    hereTop: { flexDirection: "row", alignItems: "center", gap: 5 },
+    herePressed: { opacity: 0.6 },
+    pin: { width: 20, height: 25 },
+    hereCity: {
+      flexShrink: 1,
+      fontFamily: bold,
+      fontSize: 17,
+      lineHeight: 24,
+      color: theme.text,
+      ...hereShadow(theme),
+    },
+    hereCitySmall: { fontSize: 13, lineHeight: 17, textAlign: "center" },
+    hereDegrees: {
+      fontFamily: heavy,
+      fontSize: 22,
+      lineHeight: 28,
+      color: theme.text,
+      ...hereShadow(theme),
+    },
     // Stands at the foot of the free room, with the picture's own shape.
     chaiPicture: {
       position: "absolute",

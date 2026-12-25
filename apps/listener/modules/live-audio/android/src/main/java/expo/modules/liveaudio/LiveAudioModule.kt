@@ -6,6 +6,7 @@ import androidx.core.os.bundleOf
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import com.google.common.util.concurrent.ListenableFuture
+import expo.modules.kotlin.Promise
 import expo.modules.kotlin.exception.Exceptions
 import expo.modules.kotlin.functions.Queues
 import expo.modules.kotlin.modules.Module
@@ -76,6 +77,10 @@ class LiveAudioModule : Module() {
     }
 
     Function("notify") { title: String, body: String -> Notices.show(context, title, body) }
+
+    AsyncFunction("place") { promise: Promise ->
+      Whereabouts.find(context) { promise.resolve(it) }
+    }
 
     AsyncFunction("current") {
       player().repeatRequest()

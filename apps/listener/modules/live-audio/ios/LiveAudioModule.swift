@@ -65,6 +65,10 @@ public class LiveAudioModule: Module {
       Notices.shared.show(title: title, body: body)
     }
 
+    AsyncFunction("place") { (promise: Promise) in
+      Whereabouts.shared.find { promise.resolve($0) }
+    }.runOnQueue(.main)
+
     AsyncFunction("current") { () -> [String: Any] in
       LivePlayer.shared.repeatRequest()
       return LivePlayer.shared.snapshot()
