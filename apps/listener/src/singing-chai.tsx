@@ -1,7 +1,13 @@
 import { useContext, useEffect, useRef, useState } from "react";
-import { Animated, Easing, Pressable } from "react-native";
+import { Animated, Easing, Pressable, Text } from "react-native";
 import type { GestureResponderEvent } from "react-native";
-import Svg, { Defs, Ellipse, RadialGradient, Stop } from "react-native-svg";
+import Svg, {
+  Defs,
+  Ellipse,
+  Path,
+  RadialGradient,
+  Stop,
+} from "react-native-svg";
 import arm from "../assets/chai-arm.webp";
 import body from "../assets/chai-body.webp";
 import happy from "../assets/chai-happy.webp";
@@ -284,8 +290,8 @@ export function SingingChai({
           />
           {mood === "sing" && motion ? (
             <>
-              <Note text="♪" left="-6%" wait={0} />
-              <Note text="♫" left="88%" wait={1300} />
+              <Note left="-6%" wait={0} />
+              <Note pair left="88%" wait={1300} />
             </>
           ) : null}
           {mood === "sleep" && motion ? (
@@ -304,14 +310,17 @@ export function SingingChai({
 /** Floats up and fades, again and again. */
 function Note({
   text,
+  pair = false,
   left,
   wait,
 }: {
-  text: string;
+  /** A letter in place of a music note. */
+  text?: string;
+  pair?: boolean;
   left: `${number}%`;
   wait: number;
 }) {
-  const { styles } = useContext(Look);
+  const { styles, theme } = useContext(Look);
   const [rise] = useState(() => new Animated.Value(0));
   useEffect(() => {
     const loop = Animated.loop(
@@ -331,11 +340,10 @@ function Note({
   const between = (inputRange: number[], outputRange: number[]) =>
     rise.interpolate({ inputRange, outputRange });
   return (
-    <Animated.Text
-      allowFontScaling={false}
+    <Animated.View
       style={[
-        styles.note,
         {
+          position: "absolute",
           left,
           top: "26%",
           opacity: between([0, 0.2, 0.6, 1], [0, 1, 0.8, 0]),
@@ -346,8 +354,34 @@ function Note({
         },
       ]}
     >
-      {text}
-    </Animated.Text>
+      {text ? (
+        <Text allowFontScaling={false} style={styles.note}>
+          {text}
+        </Text>
+      ) : (
+        <Svg width={30} height={30} viewBox="0 0 24 24">
+          <Path
+            d={
+              pair
+                ? "M9 17.5V6.2l10-2.2v11.3M9 9.7l10-2.2"
+                : "M11 17.5V4.5c.5 3.2 5 3.5 5.5 7.5"
+            }
+            stroke={theme.accent}
+            strokeWidth={2.4}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            fill="none"
+          />
+          <Ellipse
+            {...{ cx: pair ? 6.6 : 8.6, cy: 17.7, rx: 3, ry: 2.4 }}
+            fill={theme.accent}
+          />
+          {pair ? (
+            <Ellipse cx={16.6} cy={15.5} rx={3} ry={2.4} fill={theme.accent} />
+          ) : null}
+        </Svg>
+      )}
+    </Animated.View>
   );
 }
 

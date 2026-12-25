@@ -26,6 +26,10 @@ class LiveAudioModule : Module() {
       sendEvent("onChange", bundleOf(*snapshot.toList().toTypedArray()))
 
     override fun online() = sendEvent("onOnline", bundleOf())
+
+    override fun asked() = sendEvent("onPlay", bundleOf())
+
+    override fun voted(vote: String) = sendEvent("onVote", bundleOf("vote" to vote))
   }
 
   private fun settings() = context.getSharedPreferences("live-audio", Context.MODE_PRIVATE)
@@ -38,7 +42,7 @@ class LiveAudioModule : Module() {
 
   override fun definition() = ModuleDefinition {
     Name("LiveAudio")
-    Events("onChange", "onOnline", "onVolume")
+    Events("onChange", "onOnline", "onPlay", "onVote", "onVolume")
 
     OnCreate {
       volume = PhoneVolume(context.applicationContext) {
@@ -73,7 +77,10 @@ class LiveAudioModule : Module() {
 
     Function("notify") { title: String, body: String -> Notices.show(context, title, body) }
 
-    AsyncFunction("current") { player().snapshot() }.runOnQueue(Queues.MAIN)
+    AsyncFunction("current") {
+      player().repeatRequest()
+      player().snapshot()
+    }.runOnQueue(Queues.MAIN)
 
     Function("play") { url: String -> onMain { player().play(url) } }
     Function("pause") { onMain { player().pause("listener") } }
@@ -83,5 +90,6 @@ class LiveAudioModule : Module() {
     Function("setNowPlaying") { title: String, artist: String, show: String ->
       onMain { player().describe(title, artist, show) }
     }
+    Function("setDetails") { details: CarDetails -> onMain { player().dress(details) } }
   }
 }

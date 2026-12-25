@@ -67,7 +67,7 @@ function Places({
     : !places
       ? " "
       : names.length
-        ? names.join("  ·  ")
+        ? `Last 24 hours: ${names.join("  ·  ")}`
         : "Be the first on the map today. Press play and you light it up.";
   return (
     <>
@@ -103,8 +103,7 @@ function Places({
         {said}
       </Text>
       <Text style={styles.small}>
-        Places are rough and from the last 24 hours. The app never asks for your
-        location.
+        Places are rough. The app never asks for your location.
       </Text>
     </>
   );

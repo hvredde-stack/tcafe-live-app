@@ -51,7 +51,9 @@ const makeStyles = (theme: Theme) =>
     brandCopy: { flex: 1 },
     themeButton: {
       minHeight: 44,
-      justifyContent: "center",
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 7,
       paddingHorizontal: 14,
       borderRadius: 999,
       backgroundColor: theme.subtle,
@@ -132,7 +134,7 @@ const makeStyles = (theme: Theme) =>
       transformOrigin: ["50%", "100%", 0],
     },
     chaiPart: { ...StyleSheet.absoluteFill, width: "100%", height: "100%" },
-    note: { position: "absolute", fontSize: 30, color: theme.accent },
+    note: { fontSize: 30, color: theme.accent },
     crowdPill: {
       flexDirection: "row",
       alignItems: "center",

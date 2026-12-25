@@ -97,7 +97,8 @@ export function Scene({ feet, touch }: { feet: number; touch: Touch | null }) {
         <Defs>
           <LinearGradient id={`air${id}`} x1="0" y1="0" x2="0" y2="1">
             <Stop offset={0} stopColor={theme.air[0]} />
-            <Stop offset={part(hills)} stopColor={theme.air[1]} />
+            <Stop offset={part(hills * 0.55)} stopColor={theme.air[1]} />
+            <Stop offset={part(hills)} stopColor={theme.air[2]} />
             <Stop offset={part(feet - 12)} stopColor={theme.sky[1]} />
             <Stop offset={1} stopColor={theme.sky[2]} />
           </LinearGradient>

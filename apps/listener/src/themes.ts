@@ -26,7 +26,7 @@ export const themes = [
     playInk: "#341522",
     sky: ["#5a2340", "#2b1230", "#170b18"],
     glow: "#f07a4a",
-    air: ["#43204f", "#f0835a"],
+    air: ["#3a1d4d", "#a8455f", "#f79a62"],
   },
   {
     id: "midnight",
@@ -50,7 +50,7 @@ export const themes = [
     playInk: "#14193c",
     sky: ["#15234e", "#0c1533", "#070a18"],
     glow: "#4a74cf",
-    air: ["#0a1030", "#3150a6"],
+    air: ["#080d29", "#182a68", "#3f5fb5"],
   },
   {
     id: "chai",
@@ -74,7 +74,7 @@ export const themes = [
     playInk: "#fffaf5",
     sky: ["#fffaf2", "#fdf3e6", "#fbead6"],
     glow: "#ffc987",
-    air: ["#8dcff3", "#fff0cf"],
+    air: ["#7cc3ee", "#bfe3f3", "#fff1d2"],
   },
 ] as const;
 

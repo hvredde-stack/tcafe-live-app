@@ -65,6 +65,7 @@ import { createSay } from "./say";
 import type { Vote } from "./say";
 import { SayPanel } from "./say-panel";
 import { SingingChai } from "./singing-chai";
+import { TimeOfDay } from "./time-of-day";
 import { themeAfter, themeNamed } from "./themes";
 import { levelAt, muteTarget, nudged, volumeReported } from "./volume";
 import type { Volume } from "./volume";
@@ -189,7 +190,6 @@ let inCar = "";
 
 /** The car's screen and the lock screen have the listener's own sky. */
 function showInCar() {
-  if (!liveAudio.setDetails) return;
   const theme = themeNamed(liveAudio.saved("theme"));
   const { sun, ground } = pictures[theme.id];
   const address = (picture: ImageSourcePropType) =>
@@ -335,8 +335,9 @@ function Screen({ onTheme }: { onTheme: () => void }) {
             pressed && styles.pressed,
           ]}
         >
+          <TimeOfDay id={theme.id} color={theme.accent} />
           <Text style={styles.themeText} maxFontSizeMultiplier={1.3}>
-            {theme.icon} {theme.label}
+            {theme.label}
           </Text>
         </Pressable>
       </View>

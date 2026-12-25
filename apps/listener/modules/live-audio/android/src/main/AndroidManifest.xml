@@ -6,12 +6,21 @@
   <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
   <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
   <application>
+    <!-- Android Auto lists the app because of these. -->
+    <meta-data
+      android:name="com.google.android.gms.car.application"
+      android:resource="@xml/live_audio_car" />
+    <meta-data
+      android:name="androidx.car.app.TintableAttributionIcon"
+      android:resource="@drawable/live_audio_icon" />
     <service
       android:name=".LiveAudioService"
       android:exported="true"
       android:foregroundServiceType="mediaPlayback">
       <intent-filter>
+        <action android:name="androidx.media3.session.MediaLibraryService" />
         <action android:name="androidx.media3.session.MediaSessionService" />
+        <action android:name="android.media.browse.MediaBrowserService" />
       </intent-filter>
     </service>
   </application>
