@@ -9,6 +9,7 @@ final class Whereabouts: NSObject, CLLocationManagerDelegate {
   private let manager = CLLocationManager()
   private let names = CLGeocoder()
   private var waiting: [Answer] = []
+  private var mayAsk = false
 
   private override init() {
     super.init()
@@ -16,14 +17,16 @@ final class Whereabouts: NSObject, CLLocationManagerDelegate {
     manager.delegate = self
   }
 
-  func find(_ answer: @escaping Answer) {
+  /// Without `asking` it never shows the phone's question.
+  func find(asking: Bool, _ answer: @escaping Answer) {
     waiting.append(answer)
-    if waiting.count == 1 { ask() }
+    mayAsk = asking
+    if waiting.count == 1 || asking { ask() }
   }
 
   private func ask() {
     switch manager.authorizationStatus {
-    case .notDetermined: manager.requestWhenInUseAuthorization()
+    case .notDetermined where mayAsk: manager.requestWhenInUseAuthorization()
     case .authorizedAlways, .authorizedWhenInUse: manager.requestLocation()
     default: finish("refused")
     }
@@ -55,6 +58,7 @@ final class Whereabouts: NSObject, CLLocationManagerDelegate {
       {
         place["city"] = city
       }
+      if let region = name?.administrativeArea { place["region"] = region }
       if let country = name?.isoCountryCode { place["country"] = country }
       self?.finish(place)
     }

@@ -78,7 +78,7 @@ class LiveAudioModule : Module() {
 
     Function("notify") { title: String, body: String -> Notices.show(context, title, body) }
 
-    AsyncFunction("place") { promise: Promise ->
+    AsyncFunction("place") { _: Boolean, promise: Promise ->
       Whereabouts.find(context) { promise.resolve(it) }
     }
 

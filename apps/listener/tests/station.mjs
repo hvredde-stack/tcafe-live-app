@@ -115,8 +115,14 @@ createServer((request, response) => {
   }
   if (url.pathname === "/api/shoutouts/test-message")
     return json(response, { status: state.message });
-  if (url.pathname === "/api/listen")
-    return request.resume() && json(response, {});
+  if (url.pathname === "/api/listen") {
+    let body = "";
+    request.on("data", (chunk) => (body += chunk));
+    return request.on("end", () => {
+      note(`listen ${body}`);
+      json(response, {});
+    });
+  }
   if (url.pathname === "/api/listeners/places")
     return json(response, {
       places: [

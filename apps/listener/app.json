@@ -34,7 +34,7 @@
       "bundleIdentifier": "org.liveradio.listener",
       "infoPlist": {
         "UIBackgroundModes": ["audio"],
-        "NSLocationWhenInUseUsageDescription": "TCafe Live shows your city and its temperature."
+        "NSLocationWhenInUseUsageDescription": "TCafe Live shows your local weather and counts listeners by city, so we can plan shows for your area. Only the city is saved."
       },
       "config": {
         "usesNonExemptEncryption": false

@@ -71,7 +71,13 @@ import { TimeOfDay } from "./time-of-day";
 import { themeAfter, themeNamed } from "./themes";
 import { levelAt, muteTarget, nudged, volumeReported } from "./volume";
 import type { Volume } from "./volume";
-import { parseTemperature, temperatureQuery } from "./weather";
+import {
+  parsePlace,
+  parseTemperature,
+  SHARED_PLACE,
+  sharedCity,
+  temperatureQuery,
+} from "./weather";
 import type { Found, Place } from "./weather";
 
 const stationUrl =
@@ -153,9 +159,14 @@ const say = createSay({
   save: (key, value) => liveAudio.save(key, value),
   notify: (title, body) => liveAudio.notify(title, body),
 });
-const reportListening = createListening((report) => {
-  fetchFromStation("/api/listen", report).catch(() => {});
-});
+const reportListening = createListening(
+  (report) => {
+    fetchFromStation("/api/listen", report).catch(() => {});
+  },
+  () => sharedCity(parsePlace(liveAudio.saved(SHARED_PLACE))),
+);
+// Version 1.3.0 kept a place here without asking whether it may be counted.
+if (liveAudio.saved("place")) liveAudio.save("place", "");
 // The player reports every second while it plays, also with the screen locked.
 liveAudio.addListener("onChange", () => {
   void say.check();
@@ -173,32 +184,31 @@ async function allowNotices() {
 }
 
 /**
- * Asks for the location at the first opening and after a tap. When the phone
- * no longer asks, a tap opens its settings, but never right after a no.
+ * Finds the place. Only `ask`, after the listener chose to save the city, may
+ * bring up a question. When the phone no longer asks, the next try opens its
+ * settings, but never right after a no.
  */
-async function locate(tapped: boolean): Promise<Found> {
+async function locate(ask: boolean): Promise<Found> {
   if (Platform.OS === "android") {
     const { RESULTS, PERMISSIONS } = PermissionsAndroid;
     const permission = PERMISSIONS.ACCESS_COARSE_LOCATION;
     if (!(await PermissionsAndroid.check(permission))) {
+      if (!ask) return "refused";
       const before = liveAudio.saved("asked-place");
-      if (!tapped && before) return "refused";
       const answer = await PermissionsAndroid.request(permission);
       liveAudio.save("asked-place", answer);
-      if (tapped && answer === before && answer === RESULTS.NEVER_ASK_AGAIN)
+      if (answer === before && answer === RESULTS.NEVER_ASK_AGAIN)
         await Linking.openSettings();
       if (answer !== RESULTS.GRANTED) return "refused";
     }
   }
-  const place = await liveAudio.place();
-  if (tapped && place === "refused") await Linking.openSettings();
+  const place = await liveAudio.place(ask);
+  if (ask && place === "refused" && Platform.OS === "ios") {
+    if (liveAudio.saved("asked-place")) await Linking.openSettings();
+    liveAudio.save("asked-place", "refused");
+  }
   // Allowed, but the location of the whole phone is off.
-  if (
-    tapped &&
-    !place &&
-    Platform.OS === "android" &&
-    !liveAudio.saved("place")
-  )
+  if (ask && !place && Platform.OS === "android")
     await Linking.sendIntent("android.settings.LOCATION_SOURCE_SETTINGS");
   return place;
 }

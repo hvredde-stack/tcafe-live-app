@@ -34,7 +34,8 @@ declare class LiveAudio extends NativeModule<{
    * Roughly where the phone is. An iPhone asks the listener itself and may say
    * "refused"; Android asks with PermissionsAndroid.
    */
-  place(): Promise<Found>;
+  /** An iPhone asks the listener only with `ask`; Android asks before this. */
+  place(ask: boolean): Promise<Found>;
   setNowPlaying(title: string, artist: string, show: string): void;
   /** The show, its picture and the thumbs in the car. */
   setDetails(details: CarDetails): void;

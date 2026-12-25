@@ -7,6 +7,8 @@ const EVERY_MS = 30_000;
  */
 export function createListening(
   send: (report: object) => void,
+  /** The city, when the listener shares it. */
+  place: () => object | undefined = () => undefined,
   now: () => number = Date.now,
 ) {
   let session = "";
@@ -15,6 +17,7 @@ export function createListening(
     send({
       ...{ session, event, player: "app" },
       zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+      place: place(),
     });
   return ({ wanted, heard }: { wanted: boolean; heard: boolean }) => {
     if (!wanted) {

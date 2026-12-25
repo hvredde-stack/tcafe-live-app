@@ -3,9 +3,14 @@ export interface Place {
   lat: number;
   lon: number;
   city: string | null;
+  /** A state or province: "TX" on an iPhone, "Texas" on Android. */
+  region: string | null;
   /** Two letters, such as US. */
   country: string | null;
 }
+
+/** Where the phone keeps it. Something here means the listener said yes. */
+export const SHARED_PLACE = "shared-place";
 
 /** Null when the phone cannot say right now. */
 export type Found = Place | "refused" | null;
@@ -13,13 +18,24 @@ export type Found = Place | "refused" | null;
 /** The place from the last time, so that the city is there at once. */
 export function parsePlace(saved: string | null): Place | null {
   try {
-    const { lat, lon, city, country } = JSON.parse(saved ?? "") as Place;
+    const { lat, lon, city, region, country } = JSON.parse(
+      saved ?? "",
+    ) as Place;
     if (![lat, lon].every(Number.isFinite)) return null;
-    return { lat, lon, city: city ?? null, country: country ?? null };
+    return {
+      ...{ lat, lon, city: city ?? null },
+      ...{ region: region ?? null, country: country ?? null },
+    };
   } catch {
     return null;
   }
 }
+
+/** All that the station keeps about the place, and only once it was shared. */
+export const sharedCity = (place: Place | null) =>
+  place?.city
+    ? { city: place.city, region: place.region, country: place.country }
+    : undefined;
 
 /** One decimal is an area of about 10 km. More never leaves the phone. */
 export const temperatureQuery = ({ lat, lon }: Place) =>

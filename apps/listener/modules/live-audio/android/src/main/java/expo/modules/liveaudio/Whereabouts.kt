@@ -37,6 +37,7 @@ object Whereabouts {
           "lat" to at.latitude,
           "lon" to at.longitude,
           "city" to (found?.locality ?: found?.subAdminArea ?: found?.adminArea),
+          "region" to found?.adminArea,
           "country" to found?.countryCode
         )
       )
