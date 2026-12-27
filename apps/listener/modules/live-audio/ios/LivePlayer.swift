@@ -147,7 +147,12 @@ final class LivePlayer {
   func reconnect(_ streamUrl: String, from: Int) {
     guard wanted, !interrupted, from == connection else { return }
     url = streamUrl
-    if activate() { open() } else { lost() }
+    if activate() { return open() }
+    // Refused for now. It counts as a try of its own, so the shared policy
+    // asks again; with the old number it would wait for this one for ever.
+    connection += 1
+    close()
+    lost()
   }
 
   func describe(title: String, artist: String, show: String) {
@@ -302,7 +307,16 @@ final class LivePlayer {
     player.allowsExternalPlayback = false
     watches = [
       player.observe(\.timeControlStatus) { [weak self] _, _ in
-        DispatchQueue.main.async { self?.publish() }
+        DispatchQueue.main.async {
+          guard let self else { return }
+          // The sound ran dry, often between two networks. Ask for time now:
+          // a locked phone may stop the app before the connection fails.
+          if self.wanted, !self.interrupted,
+            self.player.timeControlStatus == .waitingToPlayAtSpecifiedRate {
+            self.stayAwake()
+          }
+          self.publish()
+        }
       }
     ]
   }

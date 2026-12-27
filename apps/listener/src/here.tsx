@@ -3,14 +3,15 @@ import { AppState, Image, Pressable, Text, View } from "react-native";
 import pin from "../assets/scenery/pin.webp";
 import { Look, Words } from "./look";
 import { Sheet } from "./sheet";
-import { degrees, parsePlace, SHARED_PLACE } from "./weather";
+import { Privacy } from "./privacy";
+import { degrees, parsePlace, roughly, SHARED_PLACE } from "./weather";
 import type { Found, Place } from "./weather";
 
 const EVERY_MS = 15 * 60_000;
 /** An older temperature is not shown when no new one comes. */
 const OLD_MS = 2 * 3_600_000;
-/** About 5 km. */
-const NEAR_DEGREES = 0.05;
+/** About 10 km. */
+const NEAR_DEGREES = 0.1;
 
 interface Phone {
   /** With `ask` the phone may put its question; else it never does. */
@@ -72,7 +73,7 @@ function useHere({ locate, fetchTemperature, saved, save }: Phone) {
     // The phone sometimes finds no name; close by, the last one still holds.
     const near =
       Math.hypot(found.lat - old.lat, found.lon - old.lon) < NEAR_DEGREES;
-    const next = found.city || !near ? found : old;
+    const next = found.city || !near ? roughly(found) : old;
     keep(next);
     void read(next);
   }, [locate, read, keep]);
@@ -81,8 +82,9 @@ function useHere({ locate, fetchTemperature, saved, save }: Phone) {
     async (stillWanted: () => boolean) => {
       const found = await locate(true).catch(() => null);
       if (!found || found === "refused" || !stillWanted()) return false;
-      keep(found);
-      void read(found);
+      const place = roughly(found);
+      keep(place);
+      void read(place);
       return true;
     },
     [locate, read, keep],
@@ -248,6 +250,7 @@ function CityChoice({
           <Text style={styles.sheetCloseText}>Not now</Text>
         </Pressable>
       )}
+      <Privacy />
     </>
   );
 }

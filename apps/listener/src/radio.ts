@@ -63,6 +63,8 @@ export const SILENT_MS = 3000;
 const CROWD = 25;
 /** No sound for this long: open a new connection. */
 export const STALLED_MS = 15000;
+/** The same, after the phone moved to another network: the old line is dead. */
+export const MOVED_MS = 2000;
 const POLL_MS = 10000;
 
 const idle: AudioSnapshot = {
@@ -129,6 +131,9 @@ export function createRadio(
   let attempt = 0;
   let retryAt: number | null = null;
   let retriedConnection = -1;
+  let retriedAt = 0;
+  /** The connection that was open when the phone changed networks. */
+  let movedConnection = -1;
   let playingUrl: string | null = null;
   let heard = false;
   let hadSound = false;
@@ -236,6 +241,7 @@ export function createRadio(
     const url = station?.streamUrl ?? playingUrl;
     if (!url) return;
     retriedConnection = snapshot.connection;
+    retriedAt = now();
     retryAt = null;
     playingUrl = url;
     audio.reconnect(url, snapshot.connection);
@@ -246,11 +252,19 @@ export function createRadio(
       retryAt = null;
       return;
     }
-    if (retriedConnection === snapshot.connection) return;
     const at = now();
+    if (retriedConnection === snapshot.connection) {
+      // The player normally answers with a new connection. If it never does,
+      // ask again instead of waiting for ever.
+      if (at - retriedAt < STALLED_MS) return;
+      retriedConnection = -1;
+    }
     if (retryAt === null) {
       if (snapshot.phase === "failed") retryAt = at + retryDelay(attempt++);
-      else if (at - lastMove >= STALLED_MS) {
+      else if (
+        at - lastMove >=
+        (movedConnection === snapshot.connection ? MOVED_MS : STALLED_MS)
+      ) {
         attempt++;
         retryAt = at;
       }
@@ -284,8 +298,13 @@ export function createRadio(
     publish();
   }
 
-  /** The phone found a network again: do not sit out the retry delay. */
+  /**
+   * The phone found a network again, or moved to another one. Do not sit out
+   * the retry delay, and do not trust the old connection once it goes silent.
+   * What is still in its buffer may play to the end.
+   */
   function online() {
+    movedConnection = snapshot.connection;
     nextPollAt = 0;
     nextStartAt = 0;
     if (retryAt !== null) retryAt = now();

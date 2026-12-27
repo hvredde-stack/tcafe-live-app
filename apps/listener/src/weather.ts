@@ -37,6 +37,14 @@ export const sharedCity = (place: Place | null) =>
     ? { city: place.city, region: place.region, country: place.country }
     : undefined;
 
+const rough = (degrees: number) => Math.round(degrees * 10) / 10;
+
+/** What the phone keeps: an area of about 10 km, not the exact place. */
+export const roughly = (place: Place): Place => ({
+  ...place,
+  ...{ lat: rough(place.lat), lon: rough(place.lon) },
+});
+
 /** One decimal is an area of about 10 km. More never leaves the phone. */
 export const temperatureQuery = ({ lat, lon }: Place) =>
   `/api/temperature?lat=${lat.toFixed(1)}&lon=${lon.toFixed(1)}`;

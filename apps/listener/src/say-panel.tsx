@@ -1,6 +1,7 @@
 import { useContext, useState } from "react";
 import { Pressable, Text, TextInput, View } from "react-native";
 import { Look } from "./look";
+import { Privacy } from "./privacy";
 import { kinds } from "./say";
 import type { Draft, Kind } from "./say";
 import { Sheet } from "./sheet";
@@ -132,6 +133,7 @@ function Form({ send }: { send: (draft: Draft) => Promise<boolean> }) {
           {state === "sending" ? "Sending…" : "Send"}
         </Text>
       </Pressable>
+      <Privacy />
     </>
   );
 }
