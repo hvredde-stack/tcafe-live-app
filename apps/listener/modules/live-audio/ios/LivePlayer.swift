@@ -42,6 +42,9 @@ final class LivePlayer {
   /// The sound was in the car or on headphones, not on the phone's speaker.
   private var outside = false
   private var comingBack: DispatchWorkItem?
+  /// Silent because the way to the car changed: only the car brings it back.
+  private var waitingForCar: PausedBy?
+  private var movedToCar = Date.distantPast
   private var failed = false
   private var pausedBy: PausedBy?
   private var connection = 0
@@ -105,6 +108,10 @@ final class LivePlayer {
   /// Play, pressed on the lock screen or in the car.
   func start() {
     if wanted && !interrupted { return }
+    if waitingForCar != nil {
+      waitingForCar = nil
+      comingBack?.cancel()
+    }
     if let url { return play(url) }
     requested = true
     pausedBy = nil
@@ -139,6 +146,8 @@ final class LivePlayer {
     wanted = false
     requested = false
     interrupted = false
+    comingBack?.cancel()
+    waitingForCar = nil
     pausedBy = by
     close()
     publish()
@@ -302,6 +311,10 @@ final class LivePlayer {
     }
   }
 
+  private var inCar: Bool {
+    session.currentRoute.outputs.contains { $0.portType == .carAudio }
+  }
+
   private func preparePlayer() {
     player = AVPlayer()
     player.allowsExternalPlayback = false
@@ -329,14 +342,7 @@ final class LivePlayer {
       }
     }
     on(AVAudioSession.interruptionNotification) { $0.interruption($1) }
-    on(AVAudioSession.routeChangeNotification) { player, note in
-      let reason = note.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt
-      if reason == AVAudioSession.RouteChangeReason.oldDeviceUnavailable.rawValue,
-        // A call moves the sound around as well; comeBack looks after that.
-        player.wanted, !player.interrupted {
-        player.pause(.headphones)
-      }
-    }
+    on(AVAudioSession.routeChangeNotification) { $0.routeChanged($1) }
     // A live stream has no end: the server closed the connection.
     for name in [
       Notification.Name.AVPlayerItemDidPlayToEndTime,
@@ -374,11 +380,13 @@ final class LivePlayer {
     else { return }
     switch type {
     case .began:
+      // Already silent, and asking every second by itself.
+      if waitingForCar != nil { return }
       comingBack?.cancel()
       if #available(iOS 17.0, *),
         let raw = note.userInfo?[AVAudioSessionInterruptionReasonKey] as? UInt,
         raw == AVAudioSession.InterruptionReason.routeDisconnected.rawValue {
-        return pause(.headphones)
+        return unplugged(from: nil)
       }
       if interrupted { return }
       interrupted = true
@@ -387,24 +395,95 @@ final class LivePlayer {
     case .ended:
       let raw = note.userInfo?[AVAudioSessionInterruptionOptionKey] as? UInt ?? 0
       let resume = AVAudioSession.InterruptionOptions(rawValue: raw).contains(.shouldResume)
-      if interrupted, resume { comeBack(tries: 15) } else if interrupted { pause(.otherApp) }
+      guard interrupted, waitingForCar == nil else { return }
+      if resume { comeBack(tries: 15) } else { waitForCar(orPause: .otherApp, seconds: 10) }
     @unknown default:
       break
     }
   }
 
+  /// Plugging the cable into the car moves the sound: from the phone, from
+  /// Bluetooth or from wireless CarPlay. iOS may stop it on the way, and for a
+  /// moment there may be no car at all.
+  private func routeChanged(_ note: Notification) {
+    guard wanted else { return }
+    let raw = note.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt
+    if inCar {
+      let before =
+        note.userInfo?[AVAudioSessionRouteChangePreviousRouteKey] as? AVAudioSessionRouteDescription
+      let outputs = session.currentRoute.outputs.map { $0.uid }
+      if before?.outputs.map({ $0.uid }) != outputs { movedToCar = Date() }
+      if waitingForCar != nil { return waitForCar(orPause: .otherApp, seconds: 10) }
+      // A call keeps the speaker: then its end brings the sound back.
+      if interrupted { return comeBack(tries: 15, unlessOthersPlay: true) }
+    } else if raw == AVAudioSession.RouteChangeReason.oldDeviceUnavailable.rawValue,
+      // A call moves the sound around as well; comeBack looks after that.
+      !interrupted {
+      return unplugged(
+        from: note.userInfo?[AVAudioSessionRouteChangePreviousRouteKey]
+          as? AVAudioSessionRouteDescription)
+    }
+    // The player may stop by itself when its output changes. Look twice, and
+    // join the live stream again, but only if it really stands still.
+    for seconds in [1.0, 3.0] {
+      DispatchQueue.main.asyncAfter(deadline: .now() + seconds) { [weak self] in
+        guard let self, self.wanted, !self.interrupted, !self.failed,
+          self.player.currentItem != nil, self.player.timeControlStatus == .paused,
+          self.activate()
+        else { return }
+        self.open()
+      }
+    }
+  }
+
+  /// The headphones or the car are gone. Never go on aloud on the phone: stay
+  /// silent. After Bluetooth or CarPlay the cable may follow within seconds.
+  private func unplugged(from route: AVAudioSessionRouteDescription?) {
+    let wired: [AVAudioSession.Port] = [.headphones, .lineOut]
+    if let route, route.outputs.contains(where: { wired.contains($0.portType) }) {
+      return pause(.headphones)
+    }
+    waitForCar(orPause: .headphones, seconds: 20)
+  }
+
+  private func waitForCar(orPause by: PausedBy, seconds: Int) {
+    guard wanted else { return }
+    let reason = waitingForCar ?? by
+    waitingForCar = reason
+    if !interrupted {
+      interrupted = true
+      close()
+      publish()
+    }
+    comingBack?.cancel()
+    stayAwake()
+    if inCar, !session.isOtherAudioPlaying, activate() {
+      waitingForCar = nil
+      interrupted = false
+      return open()
+    }
+    guard seconds > 0 else { return pause(reason) }
+    let next = DispatchWorkItem { [weak self] in
+      self?.waitForCar(orPause: reason, seconds: seconds - 1)
+    }
+    comingBack = next
+    DispatchQueue.main.asyncAfter(deadline: .now() + 1, execute: next)
+  }
+
   /// iOS does not say when another music app has taken over for good. When the
   /// listener comes back to the app, it is settled one way or the other.
   private func returned() {
-    guard wanted, interrupted else { return }
+    guard wanted, interrupted, waitingForCar == nil else { return }
     if session.isOtherAudioPlaying { pause(.otherApp) } else { comeBack(tries: 5) }
   }
 
   /// Right after a call the phone may still refuse, and the car or the
   /// headphones need a moment to take the sound again. So it asks every second.
-  private func comeBack(tries: Int) {
+  private func comeBack(tries: Int, unlessOthersPlay: Bool = false) {
     comingBack?.cancel()
     guard wanted, interrupted else { return }
+    // Another music app has the car: leave it alone.
+    if unlessOthersPlay, session.isOtherAudioPlaying { return }
     stayAwake()
     let allowed = activate()
     let deviceMissing = outside && onPhoneSpeaker
@@ -413,7 +492,9 @@ final class LivePlayer {
       return open()
     }
     if tries > 0 {
-      let next = DispatchWorkItem { [weak self] in self?.comeBack(tries: tries - 1) }
+      let next = DispatchWorkItem { [weak self] in
+        self?.comeBack(tries: tries - 1, unlessOthersPlay: unlessOthersPlay)
+      }
       comingBack = next
       return DispatchQueue.main.asyncAfter(deadline: .now() + 1, execute: next)
     }
@@ -431,14 +512,17 @@ final class LivePlayer {
       return .success
     }
     let stop: (MPRemoteCommandEvent) -> MPRemoteCommandHandlerStatus = { [weak self] _ in
-      self?.pause(.listener)
+      // Many cars send "pause" as they connect. Nobody presses it that fast.
+      if let self, Date().timeIntervalSince(self.movedToCar) > 2 { self.pause(.listener) }
       return .success
     }
     remote.playCommand.addTarget(handler: start)
     remote.pauseCommand.addTarget(handler: stop)
     remote.stopCommand.addTarget(handler: stop)
     remote.togglePlayPauseCommand.addTarget { [weak self] event in
-      self?.isWanted == true ? stop(event) : start(event)
+      // Silent for a call or a cable, the button means "play".
+      guard let self else { return .commandFailed }
+      return self.isWanted && !self.interrupted ? stop(event) : start(event)
     }
     // Live radio has no other songs to jump to and no place to wind back to.
     for command in [

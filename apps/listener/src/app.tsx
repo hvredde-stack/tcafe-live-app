@@ -120,7 +120,7 @@ function noticeFor(view: RadioView) {
   if (view.signal === "reconnecting")
     return "The connection dropped. Trying again automatically.";
   if (view.signal === "interrupted")
-    return "Another app or a call is using the sound. The radio returns by itself.";
+    return "The sound is on its way to the car, or a call or another app has it. The radio returns by itself.";
   if (view.signal === "off-air" && view.wanted)
     return "The radio starts by itself when the station returns.";
   if (!view.wanted && view.pausedBy === "headphones")
