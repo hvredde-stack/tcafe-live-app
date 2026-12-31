@@ -105,7 +105,8 @@ const withScene = (config) =>
         ) +
         scene +
         listenButton;
-      file.contents = "import AppIntents\nimport LiveAudio\n" + file.contents;
+      file.contents =
+        "import AppIntents\ninternal import LiveAudio\n" + file.contents;
       return config;
     }),
     (config) => {
