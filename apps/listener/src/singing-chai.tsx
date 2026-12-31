@@ -1,5 +1,12 @@
 import { useContext, useEffect, useRef, useState } from "react";
-import { Animated, Easing, Pressable, Text } from "react-native";
+import {
+  Animated,
+  Easing,
+  Platform,
+  Pressable,
+  Text,
+  useWindowDimensions,
+} from "react-native";
 import type { ReactNode } from "react";
 import type { GestureResponderEvent } from "react-native";
 import Svg, {
@@ -15,6 +22,8 @@ import happy from "../assets/chai-happy.webp";
 import lids from "../assets/chai-lids.webp";
 import mouth from "../assets/chai-mouth.webp";
 import heart from "../assets/scenery/heart.webp";
+import { Guests, places } from "./guests";
+import type { Guest } from "./guests";
 import { Look } from "./look";
 import type { Mood } from "./mood";
 import { useMotion } from "./motion";
@@ -97,6 +106,26 @@ const acts: Record<Mood, Act> = {
     ],
     eyes: blink,
   },
+  // The RJs beside it talk: it leans to one and to the other, and nods.
+  listen: {
+    lean: [
+      [0.8, 700],
+      [0.8, 1500],
+      [-0.8, 800],
+      [-0.8, 1500],
+    ],
+    mouth: [
+      [0.3, 400],
+      [0.3, 2600],
+      [0.8, 260],
+      [0.3, 300],
+    ],
+    arm: [
+      [34, 900],
+      [28, 1100],
+    ],
+    eyes: blink,
+  },
   wait: {
     lean: [
       [0.2, 900],
@@ -171,8 +200,13 @@ export function SingingChai({
   onFeet,
   onSky,
   sky,
+  guests,
+  sounding,
 }: {
   mood: Mood;
+  /** The RJs who have the microphone; at most two. */
+  guests: Guest[];
+  sounding: boolean;
   small: boolean;
   /** The song the listener likes; a new one makes it jump. */
   cheer: string | null;
@@ -185,7 +219,11 @@ export function SingingChai({
   /** What hangs in the sky behind it. */
   sky: ReactNode;
 }) {
-  const { styles } = useContext(Look);
+  const { styles, t } = useContext(Look);
+  // Android phones leave more room here than an iPhone does; it goes to the
+  // sky, not to a bigger glass. A phone works out the width before it limits
+  // the height, so both need a limit to keep the shape.
+  const tallest = useWindowDimensions().height * 0.21;
   const motion = useMotion();
   const [taps, setTaps] = useState(0);
   const [laughing, setLaughing] = useState(false);
@@ -194,6 +232,20 @@ export function SingingChai({
   const open = usePlayed(act.mouth, motion, 1);
   const wave = usePlayed(act.arm, motion, 0);
   const shut = usePlayed(act.eyes, motion, 0);
+  const [room, setRoom] = useState({ width: 0, height: 0 });
+  const { chai } = places(guests.length, room.width, room.height, small);
+  const [aside] = useState(() => ({
+    x: new Animated.Value(0),
+    scale: new Animated.Value(1),
+  }));
+  useEffect(() => {
+    const go = (value: Animated.Value, toValue: number) =>
+      Animated.spring(value, {
+        ...{ toValue, friction: 8, tension: 50, useNativeDriver: true },
+      }).start();
+    go(aside.x, chai.x);
+    go(aside.scale, chai.scale);
+  }, [aside, chai.x, chai.scale]);
   const cheered = useRef(cheer);
   const [jump] = useState(() => new Animated.Value(0));
   useEffect(() => {
@@ -220,94 +272,111 @@ export function SingingChai({
     <Pressable
       style={[styles.chai, { minHeight: small ? 80 : 200 }]}
       onPress={onSky}
-      onLayout={({ nativeEvent: { layout } }) =>
-        onFeet(layout.y + layout.height)
-      }
+      onLayout={({ nativeEvent: { layout } }) => {
+        setRoom({ width: layout.width, height: layout.height });
+        onFeet(layout.y + layout.height);
+      }}
       accessible={false}
     >
       {sky}
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel="Singing chai"
-        accessibilityHint="Laughs and sends hearts"
-        onPress={() => {
-          setTaps((count) => count + 1);
-          setLaughing(true);
-          onHeart();
-        }}
-        style={[styles.chaiPicture, { height: small ? "100%" : "74%" }]}
+      <Animated.View
+        pointerEvents="box-none"
+        style={[
+          styles.chaiMoving,
+          { transform: [{ translateX: aside.x }, { scale: aside.scale }] },
+        ]}
       >
-        <Shadow />
-        <Animated.View
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={t("Singing chai")}
+          accessibilityHint={t("Laughs and sends hearts")}
+          onPress={() => {
+            setTaps((count) => count + 1);
+            setLaughing(true);
+            onHeart();
+          }}
           style={[
-            styles.chaiMoving,
-            {
-              transform: [
-                { translateY: jump },
-                {
-                  rotate: lean.interpolate({
-                    inputRange: [-1, 1],
-                    outputRange: ["-4deg", "4deg"],
-                  }),
-                },
-                {
-                  // A little hop at each side.
-                  scaleY: lean.interpolate({
-                    inputRange: [-1, 0, 1],
-                    outputRange: [1.025, 0.98, 1.025],
-                  }),
-                },
-              ],
+            styles.chaiPicture,
+            { height: small ? "100%" : "74%" },
+            Platform.OS === "android" && {
+              maxHeight: tallest,
+              maxWidth: tallest * (634 / 742),
             },
           ]}
         >
-          <Animated.Image
-            source={arm}
+          <Shadow />
+          <Animated.View
             style={[
-              styles.chaiPart,
+              styles.chaiMoving,
               {
-                transformOrigin: ["70.2%", "59.3%", 0],
                 transform: [
+                  { translateY: jump },
                   {
-                    rotate: wave.interpolate({
-                      inputRange: [-90, 90],
-                      outputRange: ["-90deg", "90deg"],
+                    rotate: lean.interpolate({
+                      inputRange: [-1, 1],
+                      outputRange: ["-4deg", "4deg"],
+                    }),
+                  },
+                  {
+                    // A little hop at each side.
+                    scaleY: lean.interpolate({
+                      inputRange: [-1, 0, 1],
+                      outputRange: [1.025, 0.98, 1.025],
                     }),
                   },
                 ],
               },
             ]}
-          />
-          <Animated.Image source={body} style={styles.chaiPart} />
-          <Animated.Image
-            source={mouth}
-            style={[
-              styles.chaiPart,
-              {
-                transformOrigin: ["50%", "52.8%", 0],
-                transform: [{ scaleY: open }],
-              },
-            ]}
-          />
-          <Animated.Image
-            source={laughing ? happy : lids}
-            style={[styles.chaiPart, { opacity: shut }]}
-          />
-          {mood === "sing" && motion ? (
-            <>
-              <Note left="-6%" wait={0} />
-              <Note pair left="88%" wait={1300} />
-            </>
-          ) : null}
-          {mood === "sleep" && motion ? (
-            <Note text="z" left="72%" wait={600} />
-          ) : null}
-        </Animated.View>
-        {/* The last three taps, so that many taps stay light. */}
-        {[taps - 2, taps - 1, taps].map((tap) =>
-          tap > 0 ? <Hearts key={tap} motion={motion} /> : null,
-        )}
-      </Pressable>
+          >
+            <Animated.Image
+              source={arm}
+              style={[
+                styles.chaiPart,
+                {
+                  transformOrigin: ["70.2%", "59.3%", 0],
+                  transform: [
+                    {
+                      rotate: wave.interpolate({
+                        inputRange: [-90, 90],
+                        outputRange: ["-90deg", "90deg"],
+                      }),
+                    },
+                  ],
+                },
+              ]}
+            />
+            <Animated.Image source={body} style={styles.chaiPart} />
+            <Animated.Image
+              source={mouth}
+              style={[
+                styles.chaiPart,
+                {
+                  transformOrigin: ["50%", "52.8%", 0],
+                  transform: [{ scaleY: open }],
+                },
+              ]}
+            />
+            <Animated.Image
+              source={laughing ? happy : lids}
+              style={[styles.chaiPart, { opacity: shut }]}
+            />
+            {mood === "sing" && motion ? (
+              <>
+                <Note left="-6%" wait={0} />
+                <Note pair left="88%" wait={1300} />
+              </>
+            ) : null}
+            {mood === "sleep" && motion ? (
+              <Note text="z" left="72%" wait={600} />
+            ) : null}
+          </Animated.View>
+          {/* The last three taps, so that many taps stay light. */}
+          {[taps - 2, taps - 1, taps].map((tap) =>
+            tap > 0 ? <Hearts key={tap} motion={motion} /> : null,
+          )}
+        </Pressable>
+      </Animated.View>
+      <Guests {...{ guests, small, sounding, ...room }} />
     </Pressable>
   );
 }

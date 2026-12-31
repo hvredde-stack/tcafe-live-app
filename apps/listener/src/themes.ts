@@ -1,7 +1,10 @@
+import { guessedSpot, sunOver } from "./daylight.ts";
+import type { Spot } from "./daylight.ts";
+
 /**
- * The website's themes, in its order: apps/web/app.js and styles.css. The app
- * has plain colours where the website has photos: `sky` from top to bottom and
- * `glow` behind Singing chai. `air` is the scene's sky, from top to hills.
+ * The website has the same three, in the same order: apps/web/styles.css.
+ * `sky` goes from top to bottom with `glow` behind Singing chai. `air` is the
+ * scene's sky, from top to hills.
  */
 export const themes = [
   {
@@ -80,11 +83,25 @@ export const themes = [
 
 export type Theme = (typeof themes)[number];
 
-/** A saved name from an older or newer app falls back to the first theme. */
-export function themeNamed(id: string | null): Theme {
-  return themes.find((theme) => theme.id === id) ?? themes[0];
-}
+/** One theme for always, or the one that suits the sky outside. */
+export type Choice = Theme["id"] | "auto";
 
-export function themeAfter(theme: Theme): Theme {
-  return themes[(themes.indexOf(theme) + 1) % themes.length];
+/** A name from an older or newer app, or none at all, means automatic. */
+export const choiceNamed = (saved: string | null): Choice =>
+  themes.find(({ id }) => id === saved)?.id ?? "auto";
+
+const themeNamed = (wanted: Theme["id"]): Theme =>
+  themes.find(({ id }) => id === wanted)!;
+
+/** Under this the evening sun is low and golden. */
+const LOW = 9;
+/** Under this it is dark. */
+const DARK = -6;
+
+/** The morning and the day, the evening, or the night over that place. */
+export function themeNow(choice: Choice, place: Spot | null, at: Date): Theme {
+  if (choice !== "auto") return themeNamed(choice);
+  const { height, rising } = sunOver(place ?? guessedSpot(at), at);
+  if (height < DARK) return themeNamed("midnight");
+  return themeNamed(rising || height > LOW ? "chai" : "sunset");
 }

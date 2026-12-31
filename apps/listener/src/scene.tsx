@@ -1,4 +1,5 @@
 import { useContext, useEffect, useId, useState } from "react";
+import type { ReactNode } from "react";
 import {
   Animated,
   Easing,
@@ -26,16 +27,40 @@ import groundMidnight from "../assets/scenery/ground-midnight.webp";
 import groundSunset from "../assets/scenery/ground-sunset.webp";
 import moon from "../assets/scenery/moon.webp";
 import rays from "../assets/scenery/rays.webp";
+import snowChai from "../assets/scenery/snow-chai.webp";
+import snowMidnight from "../assets/scenery/snow-midnight.webp";
+import snowSunset from "../assets/scenery/snow-sunset.webp";
 import sunChai from "../assets/scenery/sun-chai.webp";
 import sunSunset from "../assets/scenery/sun-sunset.webp";
+import { Fog, Rain, Snow } from "./falling";
 import { Look } from "./look";
-import { useMotion } from "./motion";
+import { useMotion, useRound } from "./motion";
+import { Bhogi, Kites, Muggu } from "./sankranti";
+import type { Outside } from "./weather";
 
 export const pictures = {
   sunset: { ground: groundSunset, cloud: cloudSunset, sun: sunSunset },
   midnight: { ground: groundMidnight, cloud: cloudMidnight, sun: moon },
   chai: { ground: groundChai, cloud: cloudChai, sun: sunChai },
 };
+/** The same hills when snow lies outside. */
+const underSnow = {
+  ...{ sunset: snowSunset, midnight: snowMidnight, chai: snowChai },
+};
+/** The colour of a covered sky. */
+const greys = { sunset: "#6b5a70", midnight: "#29324f", chai: "#9aabb9" };
+
+/** How big, how far down the sky, how long for the way, and where at first. */
+const clouds = [
+  [0.3, 0, 95000, 0.72],
+  [0.2, 0.55, 70000, 0.3],
+  [0.15, 0.3, 120000, 0.05],
+  [0.26, 0.18, 88000, 0.45],
+  [0.34, 0.4, 105000, 0.93],
+  [0.22, 0.66, 76000, 0.58],
+] as const;
+/** How many times faster the clouds go in each step of wind. */
+const speeds = [1, 1, 2, 3.5];
 
 /** Where the listener touched the sky; `id` tells touches apart. */
 export interface Touch {
@@ -44,44 +69,32 @@ export interface Touch {
   y: number;
 }
 
-/** 0 to 1 again and again at one speed, from `start`. */
-function useRound(ms: number, motion: boolean, start = 0) {
-  const [value] = useState(() => new Animated.Value(start));
-  useEffect(() => {
-    if (!motion) return;
-    value.setValue(start);
-    const linear = { easing: Easing.linear, useNativeDriver: true };
-    const first = Animated.timing(value, {
-      ...{ toValue: 1, duration: ms * (1 - start), ...linear },
-    });
-    const rest = Animated.loop(
-      Animated.timing(value, { toValue: 1, duration: ms, ...linear }),
-    );
-    first.start(({ finished }) => {
-      if (!finished) return;
-      value.setValue(0);
-      rest.start();
-    });
-    return () => {
-      first.stop();
-      rest.stop();
-    };
-  }, [ms, motion, start, value]);
-  return value;
-}
-
 /**
  * The time of day behind Singing chai: a sunset with palms, a village at
- * night or a morning. It ends at `feet`, where Singing chai stands; below are
- * the theme's plain colours, for the words.
+ * night or a morning, in the weather of the listener's own city. It ends at
+ * `feet`, where Singing chai stands; below are the theme's plain colours, for
+ * the words.
  */
-export function Scene({ feet, touch }: { feet: number; touch: Touch | null }) {
+export function Scene({
+  feet,
+  touch,
+  outside,
+  sankranti,
+}: {
+  feet: number;
+  touch: Touch | null;
+  outside: Outside;
+  /** Kites, a muggu and the bhogi fire. */
+  sankranti: boolean;
+}) {
   const { theme } = useContext(Look);
   const { width, height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const motion = useMotion();
   const id = useId();
-  const { ground, cloud } = pictures[theme.id];
+  const { cloud, ground: grass } = pictures[theme.id];
+  const ground = outside.white ? underSnow[theme.id] : grass;
+  const { grey, hot, falls, much, wind } = outside;
 
   const wide = Math.max(width, 380);
   const under = insets.top + 68;
@@ -106,55 +119,60 @@ export function Scene({ feet, touch }: { feet: number; touch: Touch | null }) {
         <Rect width="100%" height="100%" fill={`url(#air${id})`} />
       </Svg>
 
-      {theme.id === "midnight" ? (
+      {theme.id === "midnight" && !grey ? (
         <Stars width={width} top={insets.top} bottom={hills} motion={motion} />
       ) : null}
-      {theme.id === "sunset" ? (
-        <Light
-          key="sunset"
-          picture={sunSunset}
-          x={width * 0.23}
-          y={Math.max(hills - wide * 0.05, under + wide * 0.13)}
-          size={wide * 0.32}
-          color="#ffb45e"
-          motion={motion}
-        />
-      ) : theme.id === "midnight" ? (
-        <Light
-          key="moon"
-          picture={moon}
-          x={width * 0.17}
-          y={under + wide * 0.12}
-          size={wide * 0.2}
-          color="#cfdcff"
-          motion={motion}
-        />
-      ) : (
-        <Light
-          key="morning"
-          picture={sunChai}
-          x={width * 0.17}
-          y={under + wide * 0.13}
-          size={wide * 0.17}
-          color="#fff3b0"
-          motion={motion}
-          shining
-        />
-      )}
+      {/* Behind a grey sky there is only a faint disc. */}
+      <View style={[StyleSheet.absoluteFill, { opacity: 1 - grey * 0.7 }]}>
+        {theme.id === "sunset" ? (
+          <Light
+            key="sunset"
+            picture={sunSunset}
+            x={width * 0.23}
+            y={Math.max(hills - wide * 0.05, under + wide * 0.13)}
+            size={wide * (hot ? 0.38 : 0.32)}
+            color="#ffb45e"
+            motion={motion}
+            shining={hot}
+          />
+        ) : theme.id === "midnight" ? (
+          <Light
+            key="moon"
+            picture={moon}
+            x={width * 0.17}
+            y={under + wide * 0.12}
+            size={wide * 0.2}
+            color="#cfdcff"
+            motion={motion}
+          />
+        ) : (
+          <Light
+            key="morning"
+            picture={sunChai}
+            x={width * 0.17}
+            y={under + wide * 0.13}
+            size={wide * (hot ? 0.27 : 0.17)}
+            color={hot ? "#ffe45c" : "#fff3b0"}
+            motion={motion}
+            shining
+          />
+        )}
+      </View>
 
-      <Cloud
-        {...{ cloud, width, motion, size: wide * 0.3, y: under, ms: 95000 }}
-        start={0.72}
-      />
-      <Cloud
-        {...{ cloud, width, motion, size: wide * 0.2, ms: 70000, start: 0.3 }}
-        y={under + (hills - under) * 0.55}
-      />
-      <Cloud
-        {...{ cloud, width, motion, size: wide * 0.15, ms: 120000 }}
-        y={under + (hills - under) * 0.3}
-        start={0.05}
-      />
+      {/* Always there, so that it can come and go softly. */}
+      <Veil color={greys[theme.id]} strength={grey} to={part(feet)} />
+      {clouds.slice(0, outside.clouds).map(([size, down, ms, start]) => (
+        <Soft key={start}>
+          <Cloud
+            {...{ cloud, width, motion, start, size: wide * size }}
+            y={under + (hills - under) * down}
+            ms={ms / speeds[wind]!}
+          />
+        </Soft>
+      ))}
+      {sankranti ? (
+        <Kites {...{ width, motion, under, hills, long: feet - under }} />
+      ) : null}
 
       <Image
         source={ground}
@@ -164,7 +182,28 @@ export function Scene({ feet, touch }: { feet: number; touch: Touch | null }) {
           ...{ width: wide, height: tall },
         }}
       />
-      {motion ? (
+      {sankranti ? (
+        <>
+          <Bhogi x={width * 0.17} y={feet - tall * 0.13} motion={motion} />
+          <Muggu width={width} feet={feet} />
+        </>
+      ) : null}
+      <Veil color={greys[theme.id]} strength={grey * 0.35} to={part(feet)} />
+      {outside.fog ? (
+        <Soft>
+          <Fog {...{ width, motion, from: hills - 30, to: feet - 20 }} />
+        </Soft>
+      ) : null}
+      {falls ? (
+        <Soft key={falls}>
+          {falls === "rain" ? (
+            <Rain {...{ much, wind, width, motion, height: feet }} />
+          ) : (
+            <Snow {...{ much, wind, width, motion, height: feet }} />
+          )}
+        </Soft>
+      ) : null}
+      {motion && !grey && !falls ? (
         <Visitor
           key={touch?.id ?? 0}
           touch={touch}
@@ -173,6 +212,54 @@ export function Scene({ feet, touch }: { feet: number; touch: Touch | null }) {
         />
       ) : null}
     </View>
+  );
+}
+
+/** Lets something come into the sky without a jump. */
+function Soft({ children }: { children: ReactNode }) {
+  const [seen] = useState(() => new Animated.Value(0));
+  useEffect(() => {
+    Animated.timing(seen, {
+      ...{ toValue: 1, duration: 1600, useNativeDriver: true },
+    }).start();
+  }, [seen]);
+  return (
+    <Animated.View style={[StyleSheet.absoluteFill, { opacity: seen }]}>
+      {children}
+    </Animated.View>
+  );
+}
+
+/** A covered sky: its grey lies over the colours and ends where words begin. */
+function Veil({
+  color,
+  strength,
+  to,
+}: {
+  color: string;
+  strength: number;
+  to: number;
+}) {
+  const id = useId();
+  const [seen] = useState(() => new Animated.Value(strength));
+  useEffect(() => {
+    Animated.timing(seen, {
+      ...{ toValue: strength, duration: 1600, useNativeDriver: true },
+    }).start();
+  }, [seen, strength]);
+  return (
+    <Animated.View style={[StyleSheet.absoluteFill, { opacity: seen }]}>
+      <Svg width="100%" height="100%">
+        <Defs>
+          <LinearGradient id={`veil${id}`} x1="0" y1="0" x2="0" y2="1">
+            <Stop offset={0} stopColor={color} />
+            <Stop offset={to * 0.7} stopColor={color} />
+            <Stop offset={to} stopColor={color} stopOpacity={0} />
+          </LinearGradient>
+        </Defs>
+        <Rect width="100%" height="100%" fill={`url(#veil${id})`} />
+      </Svg>
+    </Animated.View>
   );
 }
 

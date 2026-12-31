@@ -3,7 +3,7 @@
     "name": "TCafe Live",
     "slug": "live-radio",
     "scheme": "live-radio",
-    "version": "1.3.2",
+    "version": "1.4.0",
     "orientation": "portrait",
     "userInterfaceStyle": "dark",
     "backgroundColor": "#1a1020",
@@ -18,7 +18,7 @@
     },
     "android": {
       "package": "org.liveradio.listener",
-      "versionCode": 7,
+      "versionCode": 8,
       "adaptiveIcon": {
         "foregroundImage": "./assets/icon-foreground.png",
         "backgroundColor": "#ffffff"
@@ -35,6 +35,7 @@
       "bundleIdentifier": "org.liveradio.listener",
       "infoPlist": {
         "UIBackgroundModes": ["audio"],
+        "NSAlarmKitUsageDescription": "TCafe Live rings the alarm that you set in the app, so you can wake up with the radio.",
         "NSLocationWhenInUseUsageDescription": "TCafe Live shows your local weather and counts listeners by city, so we can plan shows for your area. Only the city is saved."
       },
       "config": {

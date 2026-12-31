@@ -1,10 +1,12 @@
 import { createContext } from "react";
 import { Platform, StyleSheet, Text } from "react-native";
-import type { TextStyle } from "react-native";
+import type { StyleProp, TextProps, TextStyle } from "react-native";
 import { columns, land, rowStep } from "./map";
 import { isTelugu } from "./radio";
-import { themeNamed } from "./themes";
+import { themes } from "./themes";
 import type { Theme } from "./themes";
+import { wordsFor } from "./words";
+import type { Language } from "./words";
 
 // Android knows a font by its file, an iPhone by the name inside it.
 const font = (file: string, name: string) =>
@@ -57,15 +59,43 @@ const makeStyles = (theme: Theme) =>
     },
     brandCopy: { flex: 1 },
     themeButton: {
+      minWidth: 44,
       minHeight: 44,
       flexDirection: "row",
       alignItems: "center",
-      gap: 7,
-      paddingHorizontal: 14,
+      justifyContent: "center",
+      gap: 6,
+      paddingHorizontal: 12,
       borderRadius: 999,
       backgroundColor: theme.subtle,
     },
-    themeText: { fontFamily: semi, fontSize: 15, color: theme.text },
+    themeText: { fontFamily: bold, fontSize: 15, color: theme.text },
+    // Under its button, at the right.
+    menu: {
+      position: "absolute",
+      right: 16,
+      minWidth: 210,
+      paddingVertical: 6,
+      borderRadius: 20,
+      borderWidth: 1,
+      borderColor: theme.border,
+      backgroundColor: theme.panel,
+      elevation: 10,
+      shadowColor: "#000",
+      shadowOpacity: 0.35,
+      shadowRadius: 18,
+      shadowOffset: { width: 0, height: 8 },
+    },
+    menuRow: {
+      minHeight: 52,
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 12,
+      paddingHorizontal: 16,
+    },
+    menuRowOn: { backgroundColor: theme.subtle },
+    menuWords: { flex: 1 },
+    menuNote: { fontFamily: body, fontSize: 13, color: theme.muted },
     scroll: { flex: 1 },
     stage: {
       flexGrow: 1,
@@ -118,7 +148,23 @@ const makeStyles = (theme: Theme) =>
       justifyContent: "center",
       gap: 8,
       maxWidth: "100%",
+      // The same with and without faces, so that nothing below moves.
+      minHeight: 48,
       marginTop: 12,
+    },
+    guests: { ...StyleSheet.absoluteFill },
+    guest: { position: "absolute", bottom: 6 },
+    guestRing: {
+      ...StyleSheet.absoluteFill,
+      borderRadius: 999,
+      backgroundColor: theme.accent,
+    },
+    guestFace: {
+      width: "100%",
+      height: "100%",
+      borderRadius: 999,
+      borderWidth: 4,
+      borderColor: theme.accent,
     },
     face: {
       width: 44,
@@ -217,7 +263,17 @@ const makeStyles = (theme: Theme) =>
     },
     story: { alignSelf: "center", marginBottom: 8 },
     second: { minHeight: 48, alignItems: "center", justifyContent: "center" },
-    song: { width: "100%", alignItems: "center" },
+    // Room for a long title or a long line of singers, so that the page stays
+    // still from song to song.
+    song: { width: "100%", minHeight: 118, marginTop: 8 },
+    songSmall: { minHeight: 96, marginTop: 4 },
+    songWords: {
+      flexGrow: 1,
+      width: "100%",
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    songOld: { ...StyleSheet.absoluteFill },
     // Wider than the button, and centred on it.
     glow: {
       position: "absolute",
@@ -240,7 +296,6 @@ const makeStyles = (theme: Theme) =>
       letterSpacing: -1,
       color: theme.text,
       textAlign: "center",
-      marginTop: 10,
     },
     titleLong: {
       fontFamily: heavy,
@@ -249,7 +304,6 @@ const makeStyles = (theme: Theme) =>
       letterSpacing: -0.8,
       color: theme.text,
       textAlign: "center",
-      marginTop: 10,
     },
     artist: {
       fontFamily: body,
@@ -260,6 +314,7 @@ const makeStyles = (theme: Theme) =>
       marginTop: 5,
     },
     timing: { width: "100%", marginTop: 16 },
+    noTiming: { opacity: 0 },
     track: {
       height: 6,
       borderRadius: 3,
@@ -324,7 +379,7 @@ const makeStyles = (theme: Theme) =>
       fontVariant: ["tabular-nums"],
     },
     play: { width: 80, height: 80 },
-    playPressed: { transform: [{ scale: 0.94 }] },
+    playFace: { ...StyleSheet.absoluteFill },
     spinner: {
       position: "absolute",
       top: -8,
@@ -337,13 +392,15 @@ const makeStyles = (theme: Theme) =>
       borderTopColor: theme.accent,
     },
     pressed: { backgroundColor: theme.pressed },
+    // Floats over the sky: it must not push the page down.
+    noticePlace: {
+      ...{ position: "absolute", left: 20, right: 20 },
+      alignItems: "center",
+    },
     notice: {
       fontFamily: body,
       fontSize: 15,
       lineHeight: 20,
-      alignSelf: "center",
-      maxWidth: "90%",
-      marginTop: 12,
       paddingVertical: 8,
       paddingHorizontal: 16,
       borderRadius: 18,
@@ -352,33 +409,16 @@ const makeStyles = (theme: Theme) =>
       backgroundColor: theme.panel,
       textAlign: "center",
     },
-    overlay: {
-      flex: 1,
-      alignItems: "center",
-      justifyContent: "center",
-      backgroundColor: "rgba(9,5,15,0.6)",
-    },
-    menu: {
-      minWidth: 220,
-      padding: 10,
-      borderRadius: 18,
-      borderWidth: 1,
-      borderColor: theme.border,
-      backgroundColor: theme.panel,
-    },
-    menuTitle: {
-      fontFamily: bold,
-      fontSize: 13,
-      letterSpacing: 0.7,
-      color: theme.muted,
-      paddingHorizontal: 12,
-      paddingVertical: 8,
+    veil: {
+      ...StyleSheet.absoluteFill,
+      backgroundColor: "rgba(9,5,15,0.55)",
     },
     menuItem: {
       minHeight: 48,
       justifyContent: "center",
       paddingHorizontal: 12,
-      borderRadius: 10,
+      marginHorizontal: -12,
+      borderRadius: 12,
     },
     menuText: { fontFamily: semi, fontSize: 17, color: theme.text },
     opinion: {
@@ -393,6 +433,109 @@ const makeStyles = (theme: Theme) =>
     },
     opinionOn: { backgroundColor: theme.accent, borderColor: theme.accent },
     faint: { opacity: 0.4 },
+    // Back from a talk to the live radio.
+    live: {
+      minHeight: 44,
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 8,
+      paddingHorizontal: 18,
+      marginTop: 12,
+      borderRadius: 999,
+      backgroundColor: theme.live,
+    },
+    liveText: { fontFamily: bold, fontSize: 15, color: "#fff" },
+    talk: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 12,
+      minHeight: 68,
+      paddingVertical: 8,
+      borderBottomWidth: 1,
+      borderColor: theme.border,
+    },
+    talkFaces: { width: 52, height: 48 },
+    talkFace: {
+      position: "absolute",
+      width: 40,
+      height: 40,
+      borderRadius: 20,
+      borderWidth: 2,
+      borderColor: theme.panel,
+    },
+    talkWords: { flex: 1 },
+    talkTitle: {
+      fontFamily: semi,
+      fontSize: 16,
+      lineHeight: 21,
+      color: theme.text,
+    },
+    talkMore: {
+      fontFamily: body,
+      fontSize: 13,
+      lineHeight: 18,
+      color: theme.muted,
+    },
+    talkPlay: {
+      width: 44,
+      height: 44,
+      borderRadius: 22,
+      alignItems: "center",
+      justifyContent: "center",
+      backgroundColor: theme.text,
+    },
+    // The alarm's own clock
+    section: {
+      marginTop: 14,
+      paddingTop: 16,
+      borderTopWidth: 1,
+      borderColor: theme.border,
+    },
+    sectionTitle: {
+      fontFamily: bold,
+      fontSize: 17,
+      lineHeight: 22,
+      color: theme.text,
+      marginBottom: 6,
+    },
+    clock: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "center",
+      gap: 10,
+      marginBottom: 12,
+    },
+    clockPart: { alignItems: "center" },
+    clockNumber: {
+      minWidth: 62,
+      fontFamily: heavy,
+      fontSize: 34,
+      lineHeight: 41,
+      fontVariant: ["tabular-nums"],
+      color: theme.text,
+      textAlign: "center",
+    },
+    clockColon: {
+      fontFamily: heavy,
+      fontSize: 34,
+      lineHeight: 41,
+      color: theme.text,
+    },
+    clockHalf: { gap: 8, marginLeft: 8 },
+    alarmOn: {
+      fontFamily: semi,
+      fontSize: 17,
+      lineHeight: 24,
+      color: theme.accent,
+      textAlign: "center",
+      marginBottom: 10,
+    },
+    clockStep: {
+      width: 56,
+      height: 44,
+      alignItems: "center",
+      justifyContent: "center",
+    },
     dock: {
       flexDirection: "row",
       width: "100%",
@@ -420,6 +563,14 @@ const makeStyles = (theme: Theme) =>
       borderColor: theme.border,
       backgroundColor: theme.panel,
     },
+    // Says that the panel can be pulled down.
+    grip: {
+      width: 38,
+      height: 5,
+      borderRadius: 3,
+      alignSelf: "center",
+      backgroundColor: theme.empty,
+    },
     sheetHead: { flexDirection: "row", alignItems: "center", minHeight: 48 },
     sheetTitle: {
       flex: 1,
@@ -442,6 +593,7 @@ const makeStyles = (theme: Theme) =>
       marginBottom: 6,
     },
     kinds: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginBottom: 12 },
+    kindsMiddle: { justifyContent: "center" },
     kind: {
       minHeight: 44,
       justifyContent: "center",
@@ -485,56 +637,84 @@ const makeStyles = (theme: Theme) =>
       color: theme.off,
       marginBottom: 6,
     },
-    noNotice: { height: 0, marginTop: 0, paddingVertical: 0 },
     menuOff: { color: theme.off },
   });
 
-const look = (id: Theme["id"]) => {
-  const theme = themeNamed(id);
-  return { theme, styles: makeStyles(theme) };
-};
-export const looks = {
-  sunset: look("sunset"),
-  midnight: look("midnight"),
-  chai: look("chai"),
-};
-export const Look = createContext<ReturnType<typeof look>>(looks.sunset);
+const look = (theme: Theme) => ({ theme, styles: makeStyles(theme) });
+export const looks = Object.fromEntries(
+  themes.map((theme) => [theme.id, look(theme)]),
+) as Record<Theme["id"], ReturnType<typeof look>>;
+
+/** The colours and the language of everything on the screen. */
+export const Look = createContext({
+  ...looks.sunset,
+  language: "te" as Language,
+  t: wordsFor("te"),
+});
 
 /** Telugu needs the phone's own font and taller lines, or vowel signs clip. */
-export function Words({
+function written(
+  text: string,
+  given: StyleProp<TextStyle>,
+): StyleProp<TextStyle> {
+  if (!isTelugu(text)) return given;
+  const { fontFamily, fontSize = 16 } = StyleSheet.flatten(given);
+  const thick = [heavy, bold, display].includes(fontFamily ?? "");
+  return [
+    given,
+    {
+      fontFamily: undefined,
+      fontWeight: thick ? "700" : "500",
+      letterSpacing: 0,
+      lineHeight: Math.round(fontSize * 1.5),
+    },
+  ];
+}
+
+/** The app's own words: as many lines as they need. */
+export function Label({
   text,
   style,
+  live = false,
+  ...more
+}: Omit<TextProps, "children"> & {
+  text: string;
+  /** Read aloud when it changes. */
+  live?: boolean;
+}) {
+  return (
+    <Text
+      // Android keeps the old font when only the style changes.
+      key={String(isTelugu(text))}
+      accessibilityLiveRegion={live ? "polite" : undefined}
+      {...more}
+      style={written(text, style)}
+    >
+      {text}
+    </Text>
+  );
+}
+
+/** Names and titles from the station, cut off where the room ends. */
+export function Words({
   lines = 1,
   header = false,
   fixed = false,
+  ...more
 }: {
   text: string;
-  style: TextStyle;
+  style: StyleProp<TextStyle>;
   lines?: number;
   header?: boolean;
   /** Keeps its size when the phone asks for larger text. */
   fixed?: boolean;
 }) {
-  const size = style.fontSize ?? 16;
-  const telugu = isTelugu(text);
   return (
-    <Text
-      // Android keeps the old font when only the style changes.
-      key={String(telugu)}
+    <Label
+      {...more}
       accessibilityRole={header ? "header" : undefined}
       numberOfLines={lines}
       allowFontScaling={!fixed}
-      style={[
-        style,
-        telugu && {
-          fontFamily: undefined,
-          fontWeight: header ? "700" : "500",
-          letterSpacing: 0,
-          lineHeight: Math.round(size * 1.5),
-        },
-      ]}
-    >
-      {text}
-    </Text>
+    />
   );
 }

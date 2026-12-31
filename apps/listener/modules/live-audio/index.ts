@@ -3,9 +3,10 @@ import type { NativeModule } from "expo";
 import type { CarDetails } from "../../src/car";
 import type { AudioSnapshot } from "../../src/radio";
 import type { Vote } from "../../src/say";
+import type { TalkState } from "../../src/talks";
 import type { Found } from "../../src/weather";
 
-declare class LiveAudio extends NativeModule<{
+export declare class LiveAudio extends NativeModule<{
   onChange(snapshot: AudioSnapshot): void;
   onOnline(): void;
   /** Play was pressed in the car before the app knew the stream. */
@@ -13,6 +14,8 @@ declare class LiveAudio extends NativeModule<{
   /** A thumb was pressed in the car or on the lock screen. */
   onVote(pressed: { vote: Vote }): void;
   onVolume(change: { level: number }): void;
+  /** Each second of a talk that is heard again, and its end. */
+  onTalk(state: TalkState): void;
 }> {
   current(): Promise<AudioSnapshot>;
   play(streamUrl: string): void;
@@ -24,9 +27,29 @@ declare class LiveAudio extends NativeModule<{
    */
   volume(): number;
   setVolume(level: number): void;
+  /** A small knock under the finger, if the phone's settings allow it. */
+  tap(): void;
   /** Small things the phone keeps between starts, such as the theme. */
   saved(key: string): string | null;
   save(key: string, value: string): void;
+  /**
+   * Plays a talk of the RJs instead of the radio. When it ends, or with
+   * endTalk, the radio returns if it was wanted before.
+   */
+  playTalk(id: string, url: string, title: string, hosts: string): void;
+  pauseTalk(): void;
+  resumeTalk(): void;
+  endTalk(): void;
+  /** "too-old": an iPhone before iOS 26, whose apps cannot ring. */
+  alarmState(): "yes" | "no" | "unasked" | "too-old";
+  /** Opens the phone's settings. */
+  allowAlarms(): void;
+  /**
+   * The alarm itself is kept with `save("alarm", …)`; this makes the phone
+   * follow it, also when it was taken back. False if the phone did not take it.
+   * An iPhone asks the listener the first time.
+   */
+  setAlarm(): Promise<boolean>;
   /** iPhone only; Android asks with PermissionsAndroid. */
   allowNotices(): Promise<boolean>;
   notify(title: string, body: string): void;

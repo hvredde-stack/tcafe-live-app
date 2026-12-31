@@ -10,8 +10,10 @@
 //   curl "http://127.0.0.1:8099/set?song=1"         pick a song
 //   curl "http://127.0.0.1:8099/set?message=approved"  or aired, rejected
 //   curl "http://127.0.0.1:8099/set?crowd=1240"     pretend that many listen
+//   curl "http://127.0.0.1:8099/set?sky=rain&much=3&wind=45"  the weather; also
+//                          sky=snow, fog, clear…, celsius=31, white=true
 //   curl "http://127.0.0.1:8099/log"                what the app asked for
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { createServer } from "node:http";
 
 const port = Number(process.env.PORT ?? 8099);
@@ -26,6 +28,22 @@ const songs = [
   { title: "Gowri + Obulesu · After-song RJ", artist: null },
 ];
 const state = { live: true, stream: "ok", api: true, song: 0, crowd: 0 };
+const numbers = ["song", "crowd", "much", "wind", "celsius"];
+const words = ["stream", "message", "sky"];
+// Three talks to hear again; the last one has no sound.
+const talks = [
+  ["1".repeat(32), "గోదావరి గట్టు మీద ఒక రోజు", "Gowri & Obulesu", 0, 20],
+  ["2".repeat(32), "The Bus That Never Came", "Bujji", 2, 20],
+  ["3".repeat(32), "పోయిన కబురు", "Manjula & Muniraju", 0, 45],
+].map(([id, title, hosts, part, seconds], index) => ({
+  ...{ id, title, hosts, part, seconds },
+  at: new Date(Date.now() - (index * 26 + 1) * 3_600_000).toISOString(),
+}));
+const talkSound = spawnSync("ffmpeg", [
+  ...["-hide_banner", "-loglevel", "error", "-f", "lavfi", "-i"],
+  "sine=frequency=220:beep_factor=4:sample_rate=24000:duration=20",
+  ...["-af", "volume=0.3", "-b:a", "64k", "-f", "mp3", "pipe:1"],
+]).stdout;
 const listeners = new Set();
 const log = [];
 const note = (text) =>
@@ -137,7 +155,19 @@ createServer((request, response) => {
     note(`temperature ${url.search}`);
     // Made up, but colder in the north.
     const lat = Number(url.searchParams.get("lat"));
-    return json(response, { celsius: 30 - Math.abs(lat) * 0.75 });
+    const { celsius = 30 - Math.abs(lat) * 0.75, sky = null } = state;
+    const { much = 0, wind = 0, white = false } = state;
+    return json(response, { celsius, sky, much, wind, white });
+  }
+  if (url.pathname === "/api/talks" && state.api)
+    return json(response, { talks });
+  if (/^\/api\/talks\/[12]{32}\.mp3$/.test(url.pathname)) {
+    note(`talk ${url.pathname}`);
+    response.writeHead(200, {
+      "Content-Type": "audio/mpeg",
+      "Content-Length": talkSound.length,
+    });
+    return response.end(talkSound);
   }
   if (url.pathname === "/api/votes" || url.pathname === "/api/reactions") {
     let body = "";
@@ -149,12 +179,11 @@ createServer((request, response) => {
   }
   if (url.pathname === "/set") {
     for (const [key, value] of url.searchParams)
-      state[key] =
-        key === "song" || key === "crowd"
-          ? Number(value)
-          : key === "stream" || key === "message"
-            ? value
-            : value === "true";
+      state[key] = numbers.includes(key)
+        ? Number(value)
+        : words.includes(key)
+          ? value
+          : value === "true";
     note(`set ${url.search}`);
     if (state.stream === "cut" || !state.live)
       for (const listener of listeners) listener.destroy();

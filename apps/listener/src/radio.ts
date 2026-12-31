@@ -452,7 +452,7 @@ export function clockText(seconds: number) {
   return `${Math.floor(safe / 60)}:${String(safe % 60).padStart(2, "0")}`;
 }
 
-const labels: Record<Signal, string> = {
+const labels = {
   loading: "Loading",
   ready: "Tap to listen",
   connecting: "Connecting",
@@ -461,13 +461,13 @@ const labels: Record<Signal, string> = {
   interrupted: "On hold",
   "off-air": "Off air",
   offline: "Offline",
-};
+} as const satisfies Record<Signal, string>;
 
 /** "On Air" is a promise that something can be heard. */
 export function badgeFor(signal: Signal, muted: boolean) {
   const heard = signal === "on-air" && !muted;
   return {
     heard,
-    label: signal === "on-air" && muted ? "Muted" : labels[signal],
+    label: signal === "on-air" && muted ? ("Muted" as const) : labels[signal],
   };
 }

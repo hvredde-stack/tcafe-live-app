@@ -3,7 +3,7 @@ import { Image, StyleSheet, Text, View } from "react-native";
 import Svg, { G, Path } from "react-native-svg";
 import singingChai from "../assets/singing-chai.webp";
 import { facesOf } from "./faces";
-import { body, bold, heavy, Look, semi, Words } from "./look";
+import { body, bold, heavy, Label, Look, semi, Words } from "./look";
 import { Sky } from "./sky";
 
 export interface Song {
@@ -24,7 +24,7 @@ const RAY = "M100 100 L62 -320 L138 -320 Z";
  * buttons over the top and bottom, so words stay out of the outer eighth.
  */
 export function StoryCard({ song, width }: { song: Song; width: number }) {
-  const { theme } = useContext(Look);
+  const { theme, t } = useContext(Look);
   // Drawn as if 270 wide, so that it looks the same on every phone.
   const u = width / 270;
   const faces = facesOf(song.host);
@@ -87,15 +87,14 @@ export function StoryCard({ song, width }: { song: Song; width: number }) {
           },
         }}
       >
-        <Text
+        <Label
           allowFontScaling={false}
+          text={t("I’m listening to").toUpperCase()}
           style={{
             ...{ color: theme.accent, fontFamily: bold },
             ...{ fontSize: 8.5 * u, letterSpacing: 1.6 * u },
           }}
-        >
-          I’M LISTENING TO
-        </Text>
+        />
         <Words
           fixed
           text={song.title}

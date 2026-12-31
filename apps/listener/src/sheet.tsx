@@ -1,17 +1,26 @@
-import { useContext } from "react";
+import { useContext, useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import {
+  Animated,
+  Easing,
   KeyboardAvoidingView,
   Modal,
+  PanResponder,
   Pressable,
   ScrollView,
-  Text,
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { Look, SHEET_TUCK } from "./look";
+import { Label, Look, SHEET_TUCK } from "./look";
+import { useMotion } from "./motion";
 
-/** A panel that slides up from the bottom. Everything extra opens in one. */
+/** Further down than any panel is tall: out of sight until it is measured. */
+const AWAY = 3000;
+
+/**
+ * A panel that slides up from the bottom. Everything extra opens in one. It
+ * closes with Done, with a tap beside it, or when its top is pulled down.
+ */
 export function Sheet({
   title,
   open,
@@ -23,33 +32,45 @@ export function Sheet({
   onClose: () => void;
   children: ReactNode;
 }) {
-  const { styles } = useContext(Look);
+  const { styles, t } = useContext(Look);
   const insets = useSafeAreaInsets();
+  const { shown, veil, slide, pull, measured } = useSlide(open, onClose);
   return (
     <Modal
-      visible={open}
+      visible={shown}
       transparent
-      animationType="slide"
+      statusBarTranslucent
+      navigationBarTranslucent
       onRequestClose={onClose}
     >
+      <Animated.View style={[styles.veil, veil]} />
       <KeyboardAvoidingView style={styles.sheetSpace} behavior="padding">
         <Pressable
           style={styles.sheetSpace}
-          accessibilityLabel="Close"
+          accessibilityLabel={t("Close")}
           onPress={onClose}
         />
-        <View style={styles.sheet} accessibilityViewIsModal>
-          <View style={styles.sheetHead}>
-            <Text accessibilityRole="header" style={styles.sheetTitle}>
-              {title}
-            </Text>
-            <Pressable
-              accessibilityRole="button"
-              onPress={onClose}
-              style={styles.sheetClose}
-            >
-              <Text style={styles.sheetCloseText}>Done</Text>
-            </Pressable>
+        <Animated.View
+          style={[styles.sheet, slide]}
+          onLayout={({ nativeEvent }) => measured(nativeEvent.layout.height)}
+          accessibilityViewIsModal
+        >
+          <View {...pull}>
+            <View style={styles.grip} />
+            <View style={styles.sheetHead}>
+              <Label
+                accessibilityRole="header"
+                style={styles.sheetTitle}
+                text={title}
+              />
+              <Pressable
+                accessibilityRole="button"
+                onPress={onClose}
+                style={styles.sheetClose}
+              >
+                <Label style={styles.sheetCloseText} text={t("Done")} />
+              </Pressable>
+            </View>
           </View>
           <ScrollView
             style={styles.sheetBody}
@@ -60,8 +81,90 @@ export function Sheet({
           >
             {children}
           </ScrollView>
-        </View>
+        </Animated.View>
       </KeyboardAvoidingView>
     </Modal>
   );
+}
+
+/** Where the panel is: up, on its way, or under the finger. */
+function useSlide(open: boolean, onClose: () => void) {
+  const motion = useMotion();
+  // It stays on the screen until it has slid away.
+  const [shown, setShown] = useState(open);
+  if (open && !shown) setShown(true);
+  const [down] = useState(() => new Animated.Value(AWAY));
+  const [tall, setTall] = useState(0);
+  const height = useRef(0);
+  const close = useRef(onClose);
+  useEffect(() => {
+    close.current = onClose;
+  });
+
+  const move = (toValue: number, done?: () => void) => {
+    if (!motion) {
+      down.setValue(toValue);
+      return done?.();
+    }
+    Animated.timing(down, {
+      toValue,
+      duration: toValue ? 220 : 320,
+      easing: toValue ? Easing.in(Easing.quad) : Easing.out(Easing.cubic),
+      useNativeDriver: true,
+    }).start(({ finished }) => finished && done?.());
+  };
+
+  useEffect(() => {
+    if (!shown) return;
+    const gone = () => {
+      height.current = 0;
+      down.setValue(AWAY);
+      setShown(false);
+    };
+    if (open) {
+      if (height.current) move(0);
+    } else if (height.current) move(height.current, gone);
+    else gone();
+    // Only opening and closing move it; a new song must not.
+  }, [open]);
+
+  const measured = (now: number) => {
+    const first = !height.current;
+    height.current = now;
+    setTall(now);
+    if (!first || !open) return;
+    down.setValue(now);
+    move(0);
+  };
+
+  const [pan] = useState(() =>
+    PanResponder.create({
+      // From the first touch: Modal itself takes any touch that is left over.
+      onStartShouldSetPanResponder: () => true,
+      onMoveShouldSetPanResponder: (_, { dx, dy }) =>
+        dy > 4 && dy > Math.abs(dx),
+      onPanResponderMove: (_, { dy }) => down.setValue(Math.max(0, dy)),
+      onPanResponderRelease: (_, { dy, vy }) => {
+        if (dy > height.current / 3 || vy > 0.8) return close.current();
+        Animated.spring(down, {
+          ...{ toValue: 0, bounciness: 4, useNativeDriver: true },
+        }).start();
+      },
+      onPanResponderTerminate: () => down.setValue(0),
+    }),
+  );
+
+  const range = Math.max(1, tall);
+  return {
+    shown,
+    measured,
+    pull: pan.panHandlers,
+    slide: { transform: [{ translateY: down }] },
+    veil: {
+      opacity: down.interpolate({
+        ...{ inputRange: [0, range], outputRange: [1, 0] },
+        extrapolate: "clamp",
+      }),
+    },
+  };
 }

@@ -26,6 +26,21 @@ final class LivePlayer {
   private var online: (() -> Void)?
   private var asked: (() -> Void)?
   private var voted: ((String) -> Void)?
+  private var told: (([String: Any?]) -> Void)?
+
+  /// A talk of the RJs, heard again while the radio waits.
+  private struct Talk {
+    let id: String
+    let info: [String: Any]
+    var playing = true
+    /// A call has the speaker; the talk goes on after it.
+    var held = false
+  }
+  private var talk: Talk?
+  /// Plays the talks; the radio's own player keeps to the live stream.
+  private var teller = AVPlayer()
+  private var tellerWatches: [NSKeyValueObservation] = []
+  private var talkReport: DispatchWorkItem?
 
   /// The car's screen follows the song and the play button.
   var songChanged: (() -> Void)?
@@ -50,6 +65,12 @@ final class LivePlayer {
   private var connection = 0
 
   private var player = AVPlayer()
+  /// How far the sound has come in: 0 is silent, 1 the phone's own volume.
+  /// Ears hear steps of loudness, not of strength.
+  private var share: Float = 1 {
+    didSet { player.volume = share * share }
+  }
+  private var fading: Timer?
   private var watches: [NSKeyValueObservation] = []
   private var itemWatch: NSKeyValueObservation?
   private var report: DispatchWorkItem?
@@ -77,13 +98,15 @@ final class LivePlayer {
     changed: @escaping ([String: Any?]) -> Void,
     online: @escaping () -> Void,
     asked: @escaping () -> Void,
-    voted: @escaping (String) -> Void
+    voted: @escaping (String) -> Void,
+    told: @escaping ([String: Any?]) -> Void
   ) {
     watcher = ObjectIdentifier(owner)
     self.changed = changed
     self.online = online
     self.asked = asked
     self.voted = voted
+    self.told = told
   }
 
   func unwatch(_ owner: ObjectIdentifier) {
@@ -94,6 +117,7 @@ final class LivePlayer {
     online = nil
     asked = nil
     voted = nil
+    told = nil
   }
 
   var isWanted: Bool { wanted || requested }
@@ -124,7 +148,133 @@ final class LivePlayer {
     if requested { DispatchQueue.main.async { self.asked?() } }
   }
 
+  // MARK: A talk, heard again
+
+  func playTalk(_ id: String, url address: String, title: String, hosts: String) {
+    guard let address = URL(string: address) else { return }
+    var words = info
+    words[MPMediaItemPropertyTitle] = title
+    words[MPMediaItemPropertyArtist] = hosts.isEmpty ? "TCafe Live" : hosts
+    words[MPMediaItemPropertyAlbumTitle] = "TCafe Live"
+    words[MPNowPlayingInfoPropertyIsLiveStream] = false
+    talk = Talk(id: id, info: words)
+    if wanted, !interrupted {
+      // As in a call: the radio comes back by itself when the talk is over.
+      interrupted = true
+      close()
+    }
+    guard activate() else { return finishTalk("failed") }
+    let item = AVPlayerItem(url: address)
+    tellerWatches = [
+      item.observe(\.status) { [weak self] item, _ in
+        DispatchQueue.main.async {
+          guard let self, item === self.teller.currentItem else { return }
+          if item.status == .failed { self.finishTalk("failed") } else { self.tell() }
+        }
+      },
+      teller.observe(\.timeControlStatus) { [weak self] _, _ in
+        DispatchQueue.main.async { self?.tell() }
+      },
+    ]
+    teller.replaceCurrentItem(with: item)
+    teller.play()
+    publish()
+    tell()
+  }
+
+  func pauseTalk() {
+    guard talk != nil else { return }
+    talk?.playing = false
+    talk?.held = false
+    teller.pause()
+    tell()
+  }
+
+  func resumeTalk() {
+    guard talk != nil, activate() else { return }
+    talk?.playing = true
+    talk?.held = false
+    teller.play()
+    tell()
+  }
+
+  /// Back to the radio, or to silence if that is where it began.
+  func endTalk() {
+    if talk != nil { finishTalk("ended") }
+  }
+
+  private func finishTalk(_ phase: String) {
+    // The radio needs a moment to connect, also behind the lock screen.
+    if wanted { stayAwake() }
+    dropTalk(phase)
+    if wanted, interrupted {
+      if activate() {
+        interrupted = false
+        return open()
+      }
+      return pause(.otherApp)
+    }
+    publish()
+  }
+
+  private func dropTalk(_ phase: String) {
+    guard let last = talk else { return }
+    let seconds = teller.currentTime().seconds
+    talkReport?.cancel()
+    talkReport = nil
+    talk = nil
+    tellerWatches = []
+    teller.pause()
+    teller.replaceCurrentItem(with: nil)
+    shownRate = nil
+    told?([
+      "id": last.id,
+      "phase": phase,
+      "positionMs": seconds.isFinite ? seconds * 1000 : 0,
+      "durationMs": 0,
+    ])
+  }
+
+  private func tell() {
+    talkReport?.cancel()
+    talkReport = nil
+    guard let talk else { return }
+    let at = teller.currentTime().seconds
+    let long = teller.currentItem?.duration.seconds ?? 0
+    let sounding = teller.timeControlStatus == .playing
+    told?([
+      "id": talk.id,
+      "phase": !talk.playing ? "paused" : sounding ? "playing" : "loading",
+      "positionMs": at.isFinite ? at * 1000 : 0,
+      "durationMs": long.isFinite ? long * 1000 : 0,
+    ])
+    var shown = talk.info
+    shown[MPNowPlayingInfoPropertyPlaybackRate] = talk.playing ? 1.0 : 0.0
+    if at.isFinite { shown[MPNowPlayingInfoPropertyElapsedPlaybackTime] = at }
+    if long.isFinite, long > 0 { shown[MPMediaItemPropertyPlaybackDuration] = long }
+    MPNowPlayingInfoCenter.default().nowPlayingInfo = shown
+    guard sounding else { return }
+    let next = DispatchWorkItem { [weak self] in self?.tell() }
+    talkReport = next
+    DispatchQueue.main.asyncAfter(deadline: .now() + 1, execute: next)
+  }
+
+  /// A call or another app takes the speaker, or gives it back.
+  private func interruptTalk(_ type: AVAudioSession.InterruptionType, resume: Bool) {
+    switch type {
+    case .began:
+      guard talk?.playing == true else { return }
+      pauseTalk()
+      talk?.held = true
+    case .ended:
+      if talk?.held == true, resume { resumeTalk() }
+    @unknown default:
+      break
+    }
+  }
+
   func play(_ streamUrl: String) {
+    dropTalk("ended")
     url = streamUrl
     wanted = true
     requested = false
@@ -142,15 +292,47 @@ final class LivePlayer {
   }
 
   func pause(_ by: PausedBy) {
-    if !wanted && !requested && pausedBy != nil { return }
+    let talked = talk != nil
+    dropTalk("ended")
+    if !wanted && !requested && pausedBy != nil {
+      if talked { publish() }
+      return
+    }
     wanted = false
     requested = false
     interrupted = false
     comingBack?.cancel()
     waitingForCar = nil
     pausedBy = by
-    close()
+    // Only a pause the listener asked for goes out softly.
+    if by == .listener, player.timeControlStatus == .playing {
+      fade(to: 0, seconds: 0.22) { [weak self] in self?.close() }
+    } else {
+      close()
+    }
     publish()
+  }
+
+  private func fade(to target: Float, seconds: TimeInterval, done: (() -> Void)? = nil) {
+    stopFade()
+    let from = share
+    let began = Date()
+    let timer = Timer(timeInterval: 0.016, repeats: true) { [weak self] timer in
+      guard let self else { return timer.invalidate() }
+      let part = Float(min(1, Date().timeIntervalSince(began) / seconds))
+      self.share = from + (target - from) * part
+      guard part >= 1 else { return }
+      self.stopFade()
+      done?()
+    }
+    fading = timer
+    // Also while the listener scrolls.
+    RunLoop.main.add(timer, forMode: .common)
+  }
+
+  private func stopFade() {
+    fading?.invalidate()
+    fading = nil
   }
 
   func reconnect(_ streamUrl: String, from: Int) {
@@ -243,12 +425,15 @@ final class LivePlayer {
         if item.status == .failed { self.lost() } else { self.publish() }
       }
     }
+    stopFade()
+    share = 0
     player.replaceCurrentItem(with: item)
     player.play()
     publish()
   }
 
   private func close() {
+    stopFade()
     failed = false
     itemWatch = nil
     player.pause()
@@ -270,6 +455,7 @@ final class LivePlayer {
     changed?(now.mapValues { Optional($0) })
     songChanged?()
     let sounding = phase == "playing"
+    if sounding, wanted, share < 1, fading == nil { fade(to: 1, seconds: 0.45) }
     if sounding { outside = !onPhoneSpeaker }
     if sounding || !wanted { mayRest() }
     guard requested || (wanted && !interrupted) else { return }
@@ -318,6 +504,7 @@ final class LivePlayer {
   private func preparePlayer() {
     player = AVPlayer()
     player.allowsExternalPlayback = false
+    player.volume = share * share
     watches = [
       player.observe(\.timeControlStatus) { [weak self] _, _ in
         DispatchQueue.main.async {
@@ -349,11 +536,17 @@ final class LivePlayer {
       Notification.Name.AVPlayerItemFailedToPlayToEndTime,
     ] {
       on(name) { player, note in
-        if note.object as? AVPlayerItem === player.player.currentItem { player.lost() }
+        guard let item = note.object as? AVPlayerItem else { return }
+        if item === player.player.currentItem { player.lost() }
+        if item === player.teller.currentItem {
+          player.finishTalk(name == .AVPlayerItemDidPlayToEndTime ? "ended" : "failed")
+        }
       }
     }
     // iOS restarted its sound system; everything made before is dead.
     on(AVAudioSession.mediaServicesWereResetNotification) { player, _ in
+      player.dropTalk("failed")
+      player.teller = AVPlayer()
       player.prepareSession()
       player.preparePlayer()
       if player.wanted { player.lost() }
@@ -374,10 +567,15 @@ final class LivePlayer {
   }
 
   private func interruption(_ note: Notification) {
-    guard wanted,
-      let raw = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt,
+    guard let raw = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt,
       let type = AVAudioSession.InterruptionType(rawValue: raw)
     else { return }
+    if talk != nil {
+      let raw = note.userInfo?[AVAudioSessionInterruptionOptionKey] as? UInt ?? 0
+      return interruptTalk(
+        type, resume: AVAudioSession.InterruptionOptions(rawValue: raw).contains(.shouldResume))
+    }
+    guard wanted else { return }
     switch type {
     case .began:
       // Already silent, and asking every second by itself.
@@ -406,8 +604,13 @@ final class LivePlayer {
   /// Bluetooth or from wireless CarPlay. iOS may stop it on the way, and for a
   /// moment there may be no car at all.
   private func routeChanged(_ note: Notification) {
-    guard wanted else { return }
     let raw = note.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt
+    if talk != nil {
+      // The headphones are gone: never go on aloud on the phone.
+      if raw == AVAudioSession.RouteChangeReason.oldDeviceUnavailable.rawValue { pauseTalk() }
+      return
+    }
+    guard wanted else { return }
     if inCar {
       let before =
         note.userInfo?[AVAudioSessionRouteChangePreviousRouteKey] as? AVAudioSessionRouteDescription
@@ -473,7 +676,7 @@ final class LivePlayer {
   /// iOS does not say when another music app has taken over for good. When the
   /// listener comes back to the app, it is settled one way or the other.
   private func returned() {
-    guard wanted, interrupted, waitingForCar == nil else { return }
+    guard talk == nil, wanted, interrupted, waitingForCar == nil else { return }
     if session.isOtherAudioPlaying { pause(.otherApp) } else { comeBack(tries: 5) }
   }
 
@@ -508,12 +711,18 @@ final class LivePlayer {
   private func prepareLockScreen() {
     let remote = MPRemoteCommandCenter.shared()
     let start: (MPRemoteCommandEvent) -> MPRemoteCommandHandlerStatus = { [weak self] _ in
-      self?.start()
+      guard let self else { return .commandFailed }
+      if self.talk != nil { self.resumeTalk() } else { self.start() }
       return .success
     }
     let stop: (MPRemoteCommandEvent) -> MPRemoteCommandHandlerStatus = { [weak self] _ in
       // Many cars send "pause" as they connect. Nobody presses it that fast.
-      if let self, Date().timeIntervalSince(self.movedToCar) > 2 { self.pause(.listener) }
+      guard let self else { return .commandFailed }
+      if self.talk != nil {
+        self.pauseTalk()
+      } else if Date().timeIntervalSince(self.movedToCar) > 2 {
+        self.pause(.listener)
+      }
       return .success
     }
     remote.playCommand.addTarget(handler: start)
@@ -522,6 +731,7 @@ final class LivePlayer {
     remote.togglePlayPauseCommand.addTarget { [weak self] event in
       // Silent for a call or a cable, the button means "play".
       guard let self else { return .commandFailed }
+      if let talk = self.talk { return talk.playing ? stop(event) : start(event) }
       return self.isWanted && !self.interrupted ? stop(event) : start(event)
     }
     // Live radio has no other songs to jump to and no place to wind back to.
@@ -536,6 +746,8 @@ final class LivePlayer {
   }
 
   private func showOnLockScreen() {
+    // The talk has the lock screen; see `tell`.
+    if talk != nil { return }
     // It stays "playing" between connections, so the button keeps its meaning.
     let rate: Double = wanted && !interrupted ? 1 : 0
     // Nothing was played yet: do not push another app off the lock screen.

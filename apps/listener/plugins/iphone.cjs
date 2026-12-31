@@ -64,6 +64,31 @@ extension AppDelegate {
 }
 `;
 
+// The button on the ringing alarm. iOS finds it only in the app's own target;
+// modules/live-audio/ios/WakeUp.swift asks for it by its name.
+const listenButton = `
+// The alarm's button, from plugins/iphone.cjs
+@available(iOS 17.0, *)
+struct ListenToRadio: LiveActivityIntent {
+  static let title: LocalizedStringResource = "Listen to TCafe Live"
+  static let openAppWhenRun = true
+  static let isDiscoverable = false
+
+  func perform() async throws -> some IntentResult {
+    await WakeUp.listen()
+    return .result()
+  }
+}
+
+@objc(TCafeListenButton)
+class TCafeListenButton: NSObject, ListenButton {
+  func intent() -> Any {
+    if #available(iOS 17.0, *) { return ListenToRadio() }
+    return NSNull()
+  }
+}
+`;
+
 const carPlay = process.env.CARPLAY === "1";
 
 const withScene = (config) =>
@@ -77,7 +102,10 @@ const withScene = (config) =>
           /#if os\(iOS\) \|\| os\(tvOS\)\r?\n\s*window = UIWindow[\s\S]*?#endif\r?\n/,
           "",
           "the window in AppDelegate.swift",
-        ) + scene;
+        ) +
+        scene +
+        listenButton;
+      file.contents = "import AppIntents\nimport LiveAudio\n" + file.contents;
       return config;
     }),
     (config) => {

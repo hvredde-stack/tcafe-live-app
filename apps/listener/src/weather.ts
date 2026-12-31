@@ -49,11 +49,65 @@ export const roughly = (place: Place): Place => ({
 export const temperatureQuery = ({ lat, lon }: Place) =>
   `/api/temperature?lat=${lat.toFixed(1)}&lon=${lon.toFixed(1)}`;
 
-export function parseTemperature(value: unknown): number {
-  const { celsius } = (value ?? {}) as { celsius?: unknown };
-  if (typeof celsius !== "number") throw new Error("Not a temperature");
-  return celsius;
+const skies = [
+  "clear",
+  "some-clouds",
+  "clouds",
+  "fog",
+  "rain",
+  "snow",
+] as const;
+export interface Weather {
+  celsius: number;
+  /** Null when the station does not know. */
+  sky: (typeof skies)[number] | null;
+  /** How hard it rains or snows: 1 a little, 3 a lot. */
+  much: number;
+  /** Kilometres an hour. */
+  wind: number;
+  /** Snow lies on the ground. */
+  white: boolean;
 }
+
+/** An older station sends only the temperature. */
+export function parseWeather(value: unknown): Weather {
+  const { celsius, sky, much, wind, white } = (value ?? {}) as Record<
+    string,
+    unknown
+  >;
+  if (typeof celsius !== "number") throw new Error("Not a temperature");
+  return {
+    celsius,
+    sky: skies.find((known) => known === sky) ?? null,
+    much: typeof much === "number" ? Math.min(3, Math.max(0, much)) : 0,
+    wind: typeof wind === "number" ? wind : 0,
+    white: white === true,
+  };
+}
+
+/** From here a clear day feels hot, and the sun in the app grows. */
+const HOT = 27;
+
+/** What the scene behind Singing chai shows of the weather outside. */
+export function outside(weather: Weather | null) {
+  const { celsius = 0, sky, much, wind, white } = weather ?? {};
+  const open = sky === "clear" || sky === "some-clouds";
+  const falls = sky === "rain" || sky === "snow" ? sky : null;
+  return {
+    falls,
+    /** 1 to 3. */
+    much: falls ? Math.max(1, much ?? 1) : 0,
+    fog: sky === "fog",
+    /** How much grey hides the sky's own colours, from 0 to 1. */
+    grey: sky === "rain" ? 0.5 + 0.1 * much! : sky && !open ? 0.5 : 0,
+    clouds: !sky ? 3 : sky === "clear" ? 1 : sky === "some-clouds" ? 4 : 6,
+    hot: open && celsius >= HOT,
+    /** Three steps, so that the clouds do not jump at each small change. */
+    wind: !wind || wind < 20 ? 1 : wind < 40 ? 2 : 3,
+    white: Boolean(white) || sky === "snow",
+  };
+}
+export type Outside = ReturnType<typeof outside>;
 
 /** As people there say it: Fahrenheit in the United States. */
 export function degrees(celsius: number, country: string | null) {

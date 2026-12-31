@@ -1,14 +1,9 @@
 import { useContext, useRef, useState } from "react";
-import {
-  Pressable,
-  Share,
-  Text,
-  useWindowDimensions,
-  View,
-} from "react-native";
+import { Share, useWindowDimensions, View } from "react-native";
 import { shareAsync } from "expo-sharing";
 import { captureRef } from "react-native-view-shot";
-import { Look } from "./look";
+import { Label, Look } from "./look";
+import { Press } from "./press";
 import { Sheet } from "./sheet";
 import { StoryCard, website } from "./story-card";
 import type { Song } from "./story-card";
@@ -25,15 +20,16 @@ export function SharePanel({
   onClose: () => void;
   song: Song;
 }) {
+  const { t } = useContext(Look);
   return (
-    <Sheet title="Share" open={open} onClose={onClose}>
+    <Sheet title={t("Share")} open={open} onClose={onClose}>
       <Card song={song} onShared={onShared} />
     </Sheet>
   );
 }
 
 function Card({ song, onShared }: { song: Song; onShared: () => void }) {
-  const { styles } = useContext(Look);
+  const { styles, t } = useContext(Look);
   const { height } = useWindowDimensions();
   // Stories are 9 by 16.
   const width = Math.min(260, (height * 0.5 * 9) / 16);
@@ -53,7 +49,7 @@ function Card({ song, onShared }: { song: Song; onShared: () => void }) {
       await shareAsync(picture, { mimeType: "image/png", UTI: "public.png" });
       onShared();
     } catch {
-      setProblem("The picture could not be made. You can share the link.");
+      setProblem(t("The picture could not be made. You can share the link."));
     }
     setBusy(false);
   };
@@ -63,27 +59,27 @@ function Card({ song, onShared }: { song: Song; onShared: () => void }) {
       <View ref={card} collapsable={false} style={styles.story}>
         <StoryCard song={shown} width={width} />
       </View>
-      {problem ? (
-        <Text style={styles.problem} accessibilityLiveRegion="polite">
-          {problem}
-        </Text>
-      ) : null}
-      <Pressable
+      {problem ? <Label style={styles.problem} text={problem} live /> : null}
+      <Press
         accessibilityRole="button"
         accessibilityState={{ busy }}
         disabled={busy}
         onPress={() => void story()}
-        style={({ pressed }) => [styles.send, pressed && styles.playPressed]}
+        style={styles.send}
       >
-        <Text style={styles.sendText}>
-          {busy ? "Making your picture…" : "Share to your story"}
-        </Text>
-      </Pressable>
-      <Pressable
+        <Label
+          style={styles.sendText}
+          text={t(busy ? "Making your picture…" : "Share to your story")}
+        />
+      </Press>
+      <Press
         accessibilityRole="button"
         onPress={() =>
           void Share.share({
-            message: `Listening to ${shown.title} on TCafe Live Telugu Radio! https://${website}`,
+            message: t(
+              "Listening to {title} on TCafe Live Telugu Radio! {link}",
+              { title: shown.title, link: `https://${website}` },
+            ),
           }).then(
             ({ action }) => action === Share.sharedAction && onShared(),
             () => {},
@@ -91,8 +87,8 @@ function Card({ song, onShared }: { song: Song; onShared: () => void }) {
         }
         style={styles.second}
       >
-        <Text style={styles.sheetCloseText}>Send a link instead</Text>
-      </Pressable>
+        <Label style={styles.sheetCloseText} text={t("Send a link instead")} />
+      </Press>
     </>
   );
 }

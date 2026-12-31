@@ -1,7 +1,7 @@
 import { talkingNow } from "./radio.ts";
 import type { RadioView } from "./radio.ts";
 
-export type Mood = "hello" | "sing" | "talk" | "wait" | "sleep";
+export type Mood = "hello" | "sing" | "talk" | "listen" | "wait" | "sleep";
 
 /** What Singing chai does: it follows what the listener really hears. */
 export function moodFor(view: RadioView, heard: boolean): Mood {

@@ -1,6 +1,7 @@
 import {
   useContext,
   useEffect,
+  useMemo,
   useRef,
   useState,
   useSyncExternalStore,
@@ -13,10 +14,8 @@ import {
   Easing,
   Image,
   Linking,
-  Modal,
   PermissionsAndroid,
   Platform,
-  Pressable,
   ScrollView,
   Text,
   useWindowDimensions,
@@ -38,7 +37,6 @@ import Svg, {
   RadialGradient,
 } from "react-native-svg";
 import { statusPath } from "@radio/station-contract";
-import logo from "../assets/logo.png";
 import chai from "../assets/singing-chai.webp";
 import liveAudio from "../modules/live-audio";
 import { SpeakerButton, SystemVolume } from "../modules/live-audio/views";
@@ -52,33 +50,49 @@ import {
   talkingNow,
 } from "./radio";
 import type { Clock, RadioView } from "./radio";
+import { nextRing, parseAlarm } from "./alarm";
+import type { Alarm } from "./alarm";
 import { carFor } from "./car";
 import { facesOf } from "./faces";
-import { Here } from "./here";
+import { isSankranti } from "./festival";
+import { Header } from "./header";
+import { Here, useHere } from "./here";
 import { createListening } from "./listening";
 import { MapPanel } from "./map-panel";
+import { useMelt } from "./melt";
 import { useMotion } from "./motion";
 import { moodFor } from "./mood";
+import { NightPanel } from "./night-panel";
+import type { Clock as Bedside } from "./night-panel";
+import { Press } from "./press";
 import { pictures, Scene } from "./scene";
 import type { Touch } from "./scene";
 import { SharePanel } from "./share-panel";
-import { Look, looks, THUMB, Words } from "./look";
+import { Label, Look, looks, THUMB, Words } from "./look";
 import { createSay } from "./say";
 import type { Vote } from "./say";
 import { SayPanel } from "./say-panel";
 import { SingingChai } from "./singing-chai";
-import { TimeOfDay } from "./time-of-day";
-import { themeAfter, themeNamed } from "./themes";
+import { Song } from "./song";
+import { createTalkPlayer } from "./talk-player";
+import type { Hearing } from "./talk-player";
+import { soundPath, talksPath } from "./talks";
+import { TalksPanel } from "./talks-panel";
+import { choiceNamed, themeNow } from "./themes";
+import type { Choice } from "./themes";
 import { levelAt, muteTarget, nudged, volumeReported } from "./volume";
 import type { Volume } from "./volume";
 import {
+  outside,
   parsePlace,
-  parseTemperature,
+  parseWeather,
   SHARED_PLACE,
   sharedCity,
   temperatureQuery,
 } from "./weather";
 import type { Found, Place } from "./weather";
+import { isPhrase, languageNamed, wordsFor } from "./words";
+import type { Language, Phrase, Translate } from "./words";
 
 const stationUrl =
   process.env.EXPO_PUBLIC_STATION_URL?.replace(/\/$/, "") ||
@@ -111,10 +125,11 @@ function fetchFromStation(path: string, body?: object): Promise<unknown> {
 
 const fetchStation = () => fetchFromStation(statusPath);
 const fetchPlaces = () => fetchFromStation("/api/listeners/places");
-const fetchTemperature = (place: Place) =>
-  fetchFromStation(temperatureQuery(place)).then(parseTemperature);
+const fetchTalks = () => fetchFromStation(talksPath);
+const fetchWeather = (place: Place) =>
+  fetchFromStation(temperatureQuery(place)).then(parseWeather);
 
-function noticeFor(view: RadioView) {
+function noticeFor(view: RadioView): Phrase | "" {
   if (view.signal === "offline")
     return "Can’t reach the station. Retrying automatically.";
   if (view.signal === "reconnecting")
@@ -142,9 +157,16 @@ const initial: RadioView = {
 // on, and a dropped stream must still be picked up again.
 let view = initial;
 const screens = new Set<() => void>();
+let keptStream = "";
 const radio = createRadio(
   (next) => {
     view = next;
+    const stream = next.station?.streamUrl;
+    if (stream && stream !== keptStream) {
+      // An alarm rings without the app, so it finds the stream here.
+      keptStream = stream;
+      liveAudio.save("stream", stream);
+    }
     screens.forEach((changed) => changed());
     showInCar();
   },
@@ -157,8 +179,19 @@ const say = createSay({
   request: fetchFromStation,
   saved: (key) => liveAudio.saved(key),
   save: (key, value) => liveAudio.save(key, value),
-  notify: (title, body) => liveAudio.notify(title, body),
+  notify: (title, body) => {
+    const t = wordsFor(languageNamed(liveAudio.saved("language")));
+    const said = (text: string) => (isPhrase(text) ? t(text) : text);
+    liveAudio.notify(said(title), said(body));
+  },
 });
+const talks = createTalkPlayer({
+  audio: liveAudio,
+  soundOf: ({ id }) => stationUrl + soundPath(id),
+});
+liveAudio.addListener("onTalk", talks.changed);
+// From before the app was reopened: nobody could stop it any more.
+liveAudio.endTalk();
 const reportListening = createListening(
   (report) => {
     fetchFromStation("/api/listen", report).catch(() => {});
@@ -239,7 +272,11 @@ let inCar = "";
 
 /** The car's screen and the lock screen have the listener's own sky. */
 function showInCar() {
-  const theme = themeNamed(liveAudio.saved("theme"));
+  const theme = themeNow(
+    choiceNamed(liveAudio.saved("theme")),
+    parsePlace(liveAudio.saved(SHARED_PLACE)),
+    new Date(),
+  );
   const { sun, ground } = pictures[theme.id];
   const address = (picture: ImageSourcePropType) =>
     Image.resolveAssetSource(picture)?.uri ?? "";
@@ -271,24 +308,140 @@ function useRadio() {
   );
 }
 
-export default function App() {
-  const [theme, setTheme] = useState(() =>
-    themeNamed(liveAudio.saved("theme")),
+/** The listener's theme, or the one that suits the sky over their city. */
+function useTheme(place: Place | null, melt: (change: () => void) => void) {
+  const [choice, setChoice] = useState(() =>
+    choiceNamed(liveAudio.saved("theme")),
   );
-  const change = () => {
-    const next = themeAfter(theme);
-    setTheme(next);
-    liveAudio.save("theme", next.id);
-    showInCar();
+  const [theme, setTheme] = useState(() => themeNow(choice, place, new Date()));
+  const shown = useRef(theme.id);
+  useEffect(() => {
+    const look = () => {
+      const next = themeNow(choice, place, new Date());
+      if (next.id === shown.current) return;
+      shown.current = next.id;
+      melt(() => {
+        setTheme(next);
+        showInCar();
+      });
+    };
+    look();
+    const timer = setInterval(look, 60_000);
+    const app = AppState.addEventListener("change", (state) => {
+      if (state === "active") look();
+    });
+    return () => {
+      clearInterval(timer);
+      app.remove();
+    };
+  }, [choice, place]);
+  const choose = (next: Choice) => {
+    liveAudio.save("theme", next);
+    setChoice(next);
+  };
+  return { theme, choice, choose };
+}
+
+export default function App() {
+  const { page, melt, cover } = useMelt();
+  const here = useHere({
+    ...{ locate, fetchWeather, saved: savedOnPhone, save: saveOnPhone },
+  });
+  const { theme, choice, choose } = useTheme(here.place, (change) => {
+    void melt(change);
+  });
+  const [language, setLanguage] = useState(() =>
+    languageNamed(liveAudio.saved("language")),
+  );
+  const look = useMemo(
+    () => ({ ...looks[theme.id], language, t: wordsFor(language) }),
+    [theme, language],
+  );
+  const speak = (next: Language) => {
+    liveAudio.save("language", next);
+    void melt(() => setLanguage(next));
   };
   return (
     <SafeAreaProvider>
       <StatusBar style={theme.light ? "dark" : "light"} />
-      <Look.Provider value={looks[theme.id]}>
-        <Screen onTheme={change} />
+      <Look.Provider value={look}>
+        <View ref={page} style={{ flex: 1 }} collapsable={false}>
+          <Screen
+            here={here}
+            choice={choice}
+            onChoice={choose}
+            onLanguage={() => speak(language === "te" ? "en" : "te")}
+          />
+        </View>
       </Look.Provider>
+      {cover}
     </SafeAreaProvider>
   );
+}
+
+/** The phone's alarm. */
+function useAlarm(): Bedside {
+  const { t } = useContext(Look);
+  const kept = () => parseAlarm(liveAudio.saved("alarm"), new Date());
+  const [alarm, setAlarm] = useState(kept);
+  useEffect(() => {
+    // An alarm for once is gone after it has rung.
+    const read = () =>
+      setAlarm((old) => {
+        const now = kept();
+        return JSON.stringify(now) === JSON.stringify(old) ? old : now;
+      });
+    const app = AppState.addEventListener("change", (state) => {
+      if (state === "active") read();
+    });
+    const timer = setInterval(read, 20_000);
+    return () => {
+      app.remove();
+      clearInterval(timer);
+    };
+  }, []);
+  return useMemo(() => {
+    const set = (next: Alarm | null) => {
+      const saved = next && {
+        ...{ ...next, at: nextRing(next, new Date()).getTime() },
+        // An iPhone shows these on the ringing alarm.
+        title: t("Wake up with TCafe"),
+        ...{ listen: t("Listen"), stop: t("Stop") },
+      };
+      liveAudio.save("alarm", saved ? JSON.stringify(saved) : "");
+      setAlarm(next);
+      return liveAudio.setAlarm();
+    };
+    return {
+      ...{ alarm, set, state: () => liveAudio.alarmState() },
+      allow: () => liveAudio.allowAlarms(),
+    };
+  }, [alarm, t]);
+}
+
+/** What the page says: about the radio, or about a talk that is heard again. */
+function wordsOn(view: RadioView, hearing: Hearing | null, t: Translate) {
+  const said = (text: string) => (isPhrase(text) ? t(text) : text);
+  const info = view.station ? describeStation(view.station) : null;
+  const host = view.station?.live ? view.station.currentShow?.hostName : "";
+  const count = info?.listeners.split(" ")[0] ?? "";
+  const radio = {
+    title: said(info?.title ?? "TCafe Live"),
+    artist: said(info?.artist ?? ""),
+    show: said(info?.show ?? "Telugu Radio"),
+    host: host ? t("with {host}", { host }) : "",
+    crowd: count,
+    count: count ? t("{count} listening with you", { count }) : "",
+    /** Who has the microphone now. */
+    talking: (view.station && talkingNow(view.station)) || "",
+  };
+  if (!hearing) return radio;
+  const { title, hosts, part } = hearing.talk;
+  const artist = [hosts, part ? t("part {part}", { part }) : ""];
+  return {
+    ...{ ...radio, title, talking: hosts },
+    artist: artist.filter(Boolean).join(" · "),
+  };
 }
 
 function useVolume() {
@@ -312,8 +465,18 @@ function useVolume() {
   return volume;
 }
 
-function Screen({ onTheme }: { onTheme: () => void }) {
-  const { theme, styles } = useContext(Look);
+function Screen({
+  here,
+  choice,
+  onChoice,
+  onLanguage,
+}: {
+  here: ReturnType<typeof useHere>;
+  choice: Choice;
+  onChoice: (choice: Choice) => void;
+  onLanguage: () => void;
+}) {
+  const { styles, t } = useContext(Look);
   const insets = useSafeAreaInsets();
   const { height, fontScale } = useWindowDimensions();
   const small = height < 700 || fontScale > 1.3;
@@ -323,6 +486,9 @@ function Screen({ onTheme }: { onTheme: () => void }) {
   const [sayOpen, setSayOpen] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
   const [mapOpen, setMapOpen] = useState(false);
+  const [talksOpen, setTalksOpen] = useState(false);
+  const hearing = useSyncExternalStore(talks.watch, talks.hearing);
+  const alarm = useAlarm();
 
   useEffect(() => {
     const app = AppState.addEventListener("change", (state) => {
@@ -339,64 +505,67 @@ function Screen({ onTheme }: { onTheme: () => void }) {
     };
   }, []);
 
-  const info = view.station ? describeStation(view.station) : null;
-  const title = info?.title ?? "TCafe Live";
-  const badge = badgeFor(view.signal, volume.level === 0);
-  const waiting =
-    view.wanted &&
-    (view.signal === "connecting" || view.signal === "reconnecting");
-  const notice = noticeFor(view);
+  const { title, artist, show, host, count, ...words } = wordsOn(
+    view,
+    hearing,
+    t,
+  );
+  const badge = hearing
+    ? {
+        heard: hearing.phase === "playing" && volume.level > 0,
+        label: "Hearing again" as const,
+      }
+    : badgeFor(view.signal, volume.level === 0);
+  const waiting = hearing
+    ? hearing.phase === "loading"
+    : view.wanted &&
+      (view.signal === "connecting" || view.signal === "reconnecting");
+  const wanted = hearing ? hearing.phase !== "paused" : view.wanted;
+  const notice = hearing ? "" : noticeFor(view);
   // Reactions go by the station's own name for what is on air.
   const onAir = view.station?.live ? view.station.currentTrack?.title : null;
   const talking = Boolean(view.station && talkingNow(view.station));
   const song = talking ? null : onAir;
-  const opinion = opinionOn(view.station);
+  // A talk that is heard again is not what is on air.
+  const opinion = hearing ? null : opinionOn(view.station);
   const liked = useSyncExternalStore(voted.watch, () =>
     song && say.voteFor(song) === "up" ? song : null,
   );
+
+  const backToLive = () => {
+    talks.end();
+    // It returns by itself if it played before the talk.
+    if (!view.wanted) radio.play();
+  };
 
   // Where Singing chai stands on the page, once it is laid out.
   const [room, setRoom] = useState({ top: 0, feet: height * 0.42 });
   const [touch, setTouch] = useState<Touch | null>(null);
 
-  const hosts = facesOf(info?.host ?? "");
+  // Whoever talks stands large on the hill, so their name is there once.
+  const guests = facesOf(words.talking);
+  const hosts = guests.length ? [] : facesOf(host);
+  const mood = moodFor(view, badge.heard);
+  const clock = hearing
+    ? {
+        positionSeconds: hearing.positionMs / 1000,
+        durationSeconds: hearing.durationMs / 1000,
+        readAt: null,
+      }
+    : view.signal === "offline"
+      ? null
+      : view.station?.clock;
   const beside = { textAlign: hosts.length ? "left" : "center" } as const;
   return (
     <View style={styles.page}>
-      <Scene feet={room.top + room.feet} touch={touch} />
+      <Scene
+        feet={room.top + room.feet}
+        touch={touch}
+        outside={outside(here.weather)}
+        sankranti={isSankranti(new Date())}
+      />
 
-      <View style={[styles.header, { paddingTop: insets.top + 12 }]}>
-        <Image source={logo} style={styles.logo} accessible={false} />
-        <View style={styles.brandCopy}>
-          <Text style={styles.brand} maxFontSizeMultiplier={1.3}>
-            TCafe Live
-          </Text>
-          <Text style={styles.brandSmall} maxFontSizeMultiplier={1.3}>
-            TELUGU RADIO
-          </Text>
-        </View>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={`Theme: ${theme.label}. Tap to change.`}
-          onPress={onTheme}
-          style={({ pressed }) => [
-            styles.themeButton,
-            pressed && styles.pressed,
-          ]}
-        >
-          <TimeOfDay id={theme.id} color={theme.accent} />
-          <Text style={styles.themeText} maxFontSizeMultiplier={1.3}>
-            {theme.label}
-          </Text>
-        </Pressable>
-      </View>
-
-      <Text
-        style={[styles.notice, !notice && styles.noNotice]}
-        accessibilityLiveRegion="polite"
-      >
-        {notice}
-      </Text>
+      <Header choice={choice} onChoice={onChoice} onLanguage={onLanguage} />
 
       <ScrollView
         style={styles.scroll}
@@ -410,7 +579,9 @@ function Screen({ onTheme }: { onTheme: () => void }) {
         alwaysBounceVertical={false}
       >
         <SingingChai
-          mood={moodFor(view, badge.heard)}
+          mood={guests.length && badge.heard ? "listen" : mood}
+          guests={guests}
+          sounding={badge.heard}
           small={small}
           cheer={liked}
           onHeart={() => opinion && say.heart(opinion)}
@@ -418,15 +589,7 @@ function Screen({ onTheme }: { onTheme: () => void }) {
           onSky={({ nativeEvent: { pageX, pageY } }) =>
             setTouch((old) => ({ id: (old?.id ?? 0) + 1, x: pageX, y: pageY }))
           }
-          sky={
-            <Here
-              small={small}
-              locate={locate}
-              fetchTemperature={fetchTemperature}
-              saved={savedOnPhone}
-              save={saveOnPhone}
-            />
-          }
+          sky={<Here small={small} here={here} />}
         />
         <View style={styles.showRow}>
           <View
@@ -434,42 +597,33 @@ function Screen({ onTheme }: { onTheme: () => void }) {
             accessibilityLiveRegion="polite"
           >
             <Bars moving={badge.heard} lit={badge.heard} />
-            <Text
+            <Label
               style={[styles.badgeText, badge.heard && styles.badgeTextLive]}
               maxFontSizeMultiplier={1.5}
-            >
-              {badge.label.toUpperCase()}
-            </Text>
+              text={t(badge.label).toUpperCase()}
+            />
           </View>
-          {view.station?.live ? (
-            <Pressable
+          {view.station?.live && !hearing ? (
+            <Press
               accessibilityRole="button"
-              accessibilityHint="Shows a map of listeners"
+              accessibilityLabel={count || t("Who’s listening?")}
+              accessibilityHint={t("Shows a map of listeners")}
               hitSlop={6}
               onPress={() => setMapOpen(true)}
-              style={({ pressed }) => [
-                styles.crowdPill,
-                pressed && styles.pressed,
-              ]}
+              style={styles.crowdPill}
+              held={styles.pressed}
             >
               <View style={styles.crowdDot} />
-              <Text style={styles.crowdText} maxFontSizeMultiplier={1.4}>
-                {info?.listeners || "Who’s listening?"}
-              </Text>
-            </Pressable>
+              <Label
+                style={styles.crowdText}
+                maxFontSizeMultiplier={1.4}
+                // On a small phone the whole sentence would need its own line.
+                text={(small && words.crowd) || count || t("Who’s listening?")}
+              />
+            </Press>
           ) : null}
         </View>
-        <Appear key={title}>
-          <Words
-            header
-            text={title}
-            lines={3}
-            style={title.length > 14 || small ? styles.titleLong : styles.title}
-          />
-          {info?.artist ? (
-            <Words text={info.artist} lines={2} style={styles.artist} />
-          ) : null}
-        </Appear>
+        <Song title={title} artist={artist} small={small} />
         <View style={styles.hostRow}>
           {hosts.map(({ name, picture }) => (
             <Image
@@ -479,20 +633,26 @@ function Screen({ onTheme }: { onTheme: () => void }) {
               accessible={false}
             />
           ))}
-          <View style={styles.hostWords}>
-            <Words
-              text={info?.show ?? "Telugu Radio"}
-              style={{ ...styles.show, ...beside }}
-            />
-            {info?.host ? (
-              <Words text={info.host} style={{ ...styles.host, ...beside }} />
-            ) : null}
-          </View>
+          {hearing ? (
+            <Press
+              accessibilityRole="button"
+              onPress={backToLive}
+              style={styles.live}
+            >
+              <Bars moving={false} lit />
+              <Label style={styles.liveText} text={t("Back to live")} />
+            </Press>
+          ) : (
+            <View style={styles.hostWords}>
+              <Words text={show} style={{ ...styles.show, ...beside }} />
+              {host && !guests.length ? (
+                <Words text={host} style={{ ...styles.host, ...beside }} />
+              ) : null}
+            </View>
+          )}
         </View>
 
-        {view.station?.clock && view.signal !== "offline" ? (
-          <Progress clock={view.station.clock} />
-        ) : null}
+        <Progress clock={clock ?? null} />
 
         <View style={[styles.transport, small && styles.transportSmall]}>
           <Thumb
@@ -504,9 +664,14 @@ function Screen({ onTheme }: { onTheme: () => void }) {
           <View>
             <Glow on={badge.heard} />
             <PlayButton
-              wanted={view.wanted}
+              wanted={wanted}
               waiting={waiting}
-              onPress={() => (view.wanted ? radio.pause() : radio.play())}
+              onPress={() => {
+                liveAudio.tap();
+                if (hearing) talks.toggle();
+                else if (view.wanted) radio.pause();
+                else radio.play();
+              }}
             />
           </View>
           <Thumb
@@ -519,21 +684,32 @@ function Screen({ onTheme }: { onTheme: () => void }) {
         {Platform.OS === "ios" ? <PhoneSound /> : <VolumeBar volume={volume} />}
         <View style={styles.dock}>
           <SideButton
-            label="Share"
+            label={t("Share")}
             path="M4 12v7a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7M16 6l-4-4-4 4M12 2v13"
             onPress={() => setShareOpen(true)}
           />
           <SideButton
-            label="Say something"
+            label={t("Say something")}
             path="M21 11.5a8.4 8.4 0 0 1-9 8.4 9 9 0 0 1-3.8-.9L3 21l1.9-5.2A8.4 8.4 0 1 1 21 11.5Z"
             onPress={() => setSayOpen(true)}
           />
           <SideButton
+            label={t("Talks")}
+            name={t("Hear the RJs again")}
+            active={hearing !== null}
+            path="M12 3a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3ZM5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M8.5 21h7"
+            onPress={() => setTalksOpen(true)}
+          />
+          <SideButton
             label={
-              view.sleepAt === null ? "Sleep" : <Countdown to={view.sleepAt} />
+              view.sleepAt === null ? (
+                t("Sleep & alarm")
+              ) : (
+                <Countdown to={view.sleepAt} />
+              )
             }
-            name="Sleep timer"
-            active={view.sleepAt !== null}
+            name={t("Sleep & alarm")}
+            active={view.sleepAt !== null || alarm.alarm !== null}
             path="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79Z"
             onPress={() => setSleepOpen(true)}
           />
@@ -545,14 +721,14 @@ function Screen({ onTheme }: { onTheme: () => void }) {
         onShared={() => opinion && say.share(opinion)}
         onClose={() => setShareOpen(false)}
         song={{
-          ...{ title, artist: info?.artist ?? "" },
-          ...{ show: info?.show ?? "Telugu Radio", host: info?.host ?? "" },
+          ...{ title, artist, show: hearing ? "" : show },
+          host: hearing ? hearing.talk.hosts : host,
         }}
       />
       <MapPanel
         open={mapOpen}
         onClose={() => setMapOpen(false)}
-        count={info?.listeners ?? ""}
+        count={count}
         fetchPlaces={fetchPlaces}
       />
       <SayPanel
@@ -564,65 +740,43 @@ function Screen({ onTheme }: { onTheme: () => void }) {
         }}
       />
 
-      <Modal
-        visible={sleepOpen}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setSleepOpen(false)}
-      >
-        <Pressable
-          style={styles.overlay}
-          accessibilityLabel="Close"
-          onPress={() => setSleepOpen(false)}
-        >
-          <View style={styles.menu}>
-            <Text style={styles.menuTitle}>PAUSE RADIO IN…</Text>
-            {[15, 30, 45, 60, 0].map((minutes) => (
-              <Pressable
-                key={minutes}
-                accessibilityRole="button"
-                style={({ pressed }) => [
-                  styles.menuItem,
-                  pressed && styles.pressed,
-                ]}
-                onPress={() => {
-                  radio.sleep(minutes);
-                  setSleepOpen(false);
-                }}
-              >
-                <Text style={[styles.menuText, !minutes && styles.menuOff]}>
-                  {minutes ? `${minutes} min` : "Turn off"}
-                </Text>
-              </Pressable>
-            ))}
-          </View>
-        </Pressable>
-      </Modal>
+      <NightPanel
+        open={sleepOpen}
+        onClose={() => setSleepOpen(false)}
+        onSleep={radio.sleep}
+        clock={alarm}
+      />
+      <TalksPanel
+        open={talksOpen}
+        onClose={() => setTalksOpen(false)}
+        player={talks}
+        fetchTalks={fetchTalks}
+      />
+      <Notice text={notice && t(notice)} top={room.top + 4} />
     </View>
   );
 }
 
-/** A new song comes in softly instead of jumping. Keyed by the song. */
-function Appear({ children }: { children: ReactNode }) {
+/** Says what is wrong, over the sky and without moving anything. */
+function Notice({ text, top }: { text: string; top: number }) {
   const { styles } = useContext(Look);
-  const [shown] = useState(() => new Animated.Value(0));
+  // The words stay while they fade.
+  const [last, setLast] = useState(text);
+  if (text && text !== last) setLast(text);
+  const [seen] = useState(() => new Animated.Value(0));
   useEffect(() => {
-    Animated.timing(shown, {
-      toValue: 1,
-      duration: 600,
-      easing: Easing.out(Easing.cubic),
-      useNativeDriver: true,
+    Animated.timing(seen, {
+      ...{ toValue: text ? 1 : 0, duration: 300, useNativeDriver: true },
     }).start();
-  }, [shown]);
-  const translateY = shown.interpolate({
-    inputRange: [0, 1],
-    outputRange: [12, 0],
-  });
+  }, [seen, text]);
   return (
     <Animated.View
-      style={[styles.song, { opacity: shown, transform: [{ translateY }] }]}
+      pointerEvents="none"
+      importantForAccessibility={text ? "auto" : "no-hide-descendants"}
+      accessibilityElementsHidden={!text}
+      style={[styles.noticePlace, { top, opacity: seen }]}
     >
-      {children}
+      {last ? <Label style={styles.notice} text={last} live /> : null}
     </Animated.View>
   );
 }
@@ -684,17 +838,22 @@ function useNow() {
   return now;
 }
 
-function Progress({ clock }: { clock: Clock }) {
-  const { styles } = useContext(Look);
+const noClock: Clock = { positionSeconds: 0, durationSeconds: 1, readAt: null };
+
+/** Keeps its place without a clock, so that nothing moves when one comes. */
+function Progress({ clock }: { clock: Clock | null }) {
+  const { styles, t } = useContext(Look);
   const now = useNow();
-  const { fraction, elapsed, remaining } = progressAt(clock, now);
+  const { fraction, elapsed, remaining } = progressAt(clock ?? noClock, now);
   return (
     <View
-      style={styles.timing}
-      accessible
+      style={[styles.timing, !clock && styles.noTiming]}
+      accessible={clock !== null}
+      importantForAccessibility={clock ? "auto" : "no-hide-descendants"}
+      accessibilityElementsHidden={!clock}
       accessibilityRole="progressbar"
-      accessibilityLabel="Song progress"
-      accessibilityValue={{ text: `${elapsed} played` }}
+      accessibilityLabel={t("Song progress")}
+      accessibilityValue={{ text: t("{time} played", { time: elapsed }) }}
     >
       <View style={styles.track}>
         <View style={[styles.fill, { width: `${fraction * 100}%` }]} />
@@ -766,7 +925,7 @@ function PlayButton({
   waiting: boolean;
   onPress: () => void;
 }) {
-  const { theme, styles } = useContext(Look);
+  const { theme, styles, t } = useContext(Look);
   const [turn] = useState(() => new Animated.Value(0));
   useEffect(() => {
     if (!waiting) return;
@@ -781,13 +940,39 @@ function PlayButton({
     loop.start();
     return () => loop.stop();
   }, [waiting, turn]);
+  // Play and pause turn into each other: 0 is the triangle, 1 the two bars.
+  const [face] = useState(() => new Animated.Value(wanted ? 1 : 0));
+  useEffect(() => {
+    Animated.timing(face, {
+      ...{ toValue: wanted ? 1 : 0, duration: 240 },
+      easing: Easing.out(Easing.cubic),
+      useNativeDriver: true,
+    }).start();
+  }, [wanted, face]);
+  const turned = (range: number[], from: string, to: string) => ({
+    opacity: face.interpolate({ inputRange: [0, 1], outputRange: range }),
+    transform: [
+      {
+        scale: face.interpolate({
+          inputRange: [0, 1],
+          outputRange: range.map((seen) => 0.5 + seen / 2),
+        }),
+      },
+      {
+        rotate: face.interpolate({
+          inputRange: [0, 1],
+          outputRange: [from, to],
+        }),
+      },
+    ],
+  });
   return (
-    <Pressable
+    <Press
       accessibilityRole="button"
-      accessibilityLabel={wanted ? "Pause live radio" : "Listen Live"}
+      accessibilityLabel={t(wanted ? "Pause live radio" : "Listen Live")}
       accessibilityState={{ busy: waiting }}
       onPress={onPress}
-      style={({ pressed }) => [styles.play, pressed && styles.playPressed]}
+      style={styles.play}
     >
       {waiting ? (
         <Animated.View
@@ -815,18 +1000,32 @@ function PlayButton({
           </LinearGradient>
         </Defs>
         <Rect width="92" height="92" rx="46" fill="url(#play)" />
-        <G transform="translate(26 26)" fill={theme.playInk}>
-          {wanted ? (
-            <>
-              <Rect x="8.5" y="5" width="8.5" height="30" rx="3" />
-              <Rect x="23" y="5" width="8.5" height="30" rx="3" />
-            </>
-          ) : (
-            <Path d="M11 7 Q11 3 15 5 L35 17.5 Q39 20 35 22.5 L15 35 Q11 37 11 33Z" />
-          )}
-        </G>
       </Svg>
-    </Pressable>
+      <Animated.View style={[styles.playFace, turned([1, 0], "0deg", "45deg")]}>
+        <PlayFace>
+          <Path d="M11 7 Q11 3 15 5 L35 17.5 Q39 20 35 22.5 L15 35 Q11 37 11 33Z" />
+        </PlayFace>
+      </Animated.View>
+      <Animated.View
+        style={[styles.playFace, turned([0, 1], "-45deg", "0deg")]}
+      >
+        <PlayFace>
+          <Rect x="8.5" y="5" width="8.5" height="30" rx="3" />
+          <Rect x="23" y="5" width="8.5" height="30" rx="3" />
+        </PlayFace>
+      </Animated.View>
+    </Press>
+  );
+}
+
+function PlayFace({ children }: { children: ReactNode }) {
+  const { theme } = useContext(Look);
+  return (
+    <Svg width={80} height={80} viewBox="0 0 92 92">
+      <G transform="translate(26 26)" fill={theme.playInk}>
+        {children}
+      </G>
+    </Svg>
   );
 }
 
@@ -845,7 +1044,7 @@ function Thumb({
   vote: Vote;
   talk: boolean;
 }) {
-  const { theme, styles } = useContext(Look);
+  const { theme, styles, t } = useContext(Look);
   const chosen = useSyncExternalStore(
     voted.watch,
     () => (song ? say.voteFor(song) : null) === vote,
@@ -853,6 +1052,7 @@ function Thumb({
   const [pop] = useState(() => new Animated.Value(1));
   const press = () => {
     if (!song) return;
+    liveAudio.tap();
     pop.setValue(0.7);
     Animated.spring(pop, {
       toValue: 1,
@@ -862,9 +1062,11 @@ function Thumb({
     castVote(song, vote);
   };
   return (
-    <Pressable
+    <Press
       accessibilityRole="button"
-      accessibilityLabel={`${vote === "up" ? "I like" : "I don’t like"} this ${talk ? "talk" : "song"}`}
+      accessibilityLabel={t(
+        `${vote === "up" ? "I like" : "I don’t like"} this ${talk ? "talk" : "song"}`,
+      )}
       accessibilityState={{ selected: chosen, disabled: !song }}
       disabled={!song}
       onPress={press}
@@ -885,7 +1087,7 @@ function Thumb({
           />
         </Svg>
       </Animated.View>
-    </Pressable>
+    </Press>
   );
 }
 
@@ -905,11 +1107,12 @@ function SideButton({
   const { theme, styles } = useContext(Look);
   const color = active ? theme.accent : theme.soft;
   return (
-    <Pressable
+    <Press
       accessibilityRole="button"
       accessibilityLabel={name}
       onPress={onPress}
-      style={({ pressed }) => [styles.side, pressed && styles.pressed]}
+      style={styles.side}
+      held={styles.pressed}
     >
       <Svg width={21} height={21} viewBox="0 0 24 24" fill="none">
         <Path
@@ -920,10 +1123,18 @@ function SideButton({
           strokeLinejoin="round"
         />
       </Svg>
-      <Text style={[styles.sideText, { color }]} maxFontSizeMultiplier={1.5}>
-        {label}
-      </Text>
-    </Pressable>
+      {typeof label === "string" ? (
+        <Label
+          style={[styles.sideText, { color }]}
+          maxFontSizeMultiplier={1.5}
+          text={label}
+        />
+      ) : (
+        <Text style={[styles.sideText, { color }]} maxFontSizeMultiplier={1.5}>
+          {label}
+        </Text>
+      )}
+    </Press>
   );
 }
 
@@ -931,7 +1142,7 @@ const speaker =
   "M2 10Q2 9 3 9H6L11 5Q12 4 12 6V18Q12 20 11 19L6 15H3Q2 15 2 14Z";
 
 function VolumeBar({ volume }: { volume: Volume }) {
-  const { styles } = useContext(Look);
+  const { styles, t } = useContext(Look);
   const [width, setWidth] = useState(0);
   const [finger, setFinger] = useState<number | null>(null);
   const left = useRef(0);
@@ -945,7 +1156,7 @@ function VolumeBar({ volume }: { volume: Volume }) {
   return (
     <View style={styles.sound}>
       <SoundButton
-        name={volume.level > 0 ? "Mute" : "Unmute"}
+        name={t(volume.level > 0 ? "Mute" : "Unmute")}
         waves={
           volume.level > 0 ? "M15.5 9a5 5 0 0 1 0 6" : "M16 10l5 5m0-5-5 5"
         }
@@ -955,12 +1166,12 @@ function VolumeBar({ volume }: { volume: Volume }) {
         style={styles.slider}
         accessible
         accessibilityRole="adjustable"
-        accessibilityLabel="Volume"
+        accessibilityLabel={t("Volume")}
         accessibilityValue={{
           min: 0,
           max: 100,
           now: percent,
-          text: percent ? `${percent}%` : "Muted",
+          text: percent ? `${percent}%` : t("Muted"),
         }}
         accessibilityActions={[{ name: "increment" }, { name: "decrement" }]}
         onAccessibilityAction={({ nativeEvent }) =>
@@ -991,7 +1202,7 @@ function VolumeBar({ volume }: { volume: Volume }) {
         />
       </View>
       <SoundButton
-        name="Volume up"
+        name={t("Volume up")}
         waves="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"
         onPress={() => liveAudio.setVolume(nudged(volume, 0.1))}
       />
@@ -1028,11 +1239,12 @@ function SoundButton({
 }) {
   const { theme, styles } = useContext(Look);
   return (
-    <Pressable
+    <Press
       accessibilityRole="button"
       accessibilityLabel={name}
       onPress={onPress}
-      style={({ pressed }) => [styles.soundButton, pressed && styles.pressed]}
+      style={styles.soundButton}
+      held={styles.pressed}
     >
       <Svg width={22} height={22} viewBox="0 0 24 24" fill="none">
         <Path d={speaker} fill={theme.soft} />
@@ -1043,6 +1255,6 @@ function SoundButton({
           strokeLinecap="round"
         />
       </Svg>
-    </Pressable>
+    </Press>
   );
 }

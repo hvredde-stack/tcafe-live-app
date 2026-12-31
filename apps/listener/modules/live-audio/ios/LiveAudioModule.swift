@@ -1,5 +1,6 @@
 import AVFAudio
 import ExpoModulesCore
+import UIKit
 
 public class LiveAudioModule: Module {
   private var volumeWatch: NSKeyValueObservation?
@@ -10,7 +11,7 @@ public class LiveAudioModule: Module {
 
   public func definition() -> ModuleDefinition {
     Name("LiveAudio")
-    Events("onChange", "onOnline", "onPlay", "onVote", "onVolume")
+    Events("onChange", "onOnline", "onPlay", "onVote", "onVolume", "onTalk")
 
     OnCreate {
       let session = AVAudioSession.sharedInstance()
@@ -24,7 +25,8 @@ public class LiveAudioModule: Module {
           changed: { [weak self] in self?.sendEvent("onChange", $0) },
           online: { [weak self] in self?.sendEvent("onOnline") },
           asked: { [weak self] in self?.sendEvent("onPlay") },
-          voted: { [weak self] in self?.sendEvent("onVote", ["vote": $0]) }
+          voted: { [weak self] in self?.sendEvent("onVote", ["vote": $0]) },
+          told: { [weak self] in self?.sendEvent("onTalk", $0) }
         )
       }
     }
@@ -40,6 +42,9 @@ public class LiveAudioModule: Module {
     }
     // Only Apple's own slider, in SoundViews.swift, may move it.
     Function("setVolume") { (_: Double) -> Void in }
+    Function("tap") {
+      self.onMain { UIImpactFeedbackGenerator(style: .light).impactOccurred() }
+    }
 
     View(SystemVolume.self) {
       Prop("fill") { (view: SystemVolume, color: UIColor) in view.fill = color }
@@ -65,6 +70,12 @@ public class LiveAudioModule: Module {
       Notices.shared.show(title: title, body: body)
     }
 
+    Function("alarmState") { () -> String in WakeUp.state }
+    Function("allowAlarms") { self.onMain { WakeUp.openSettings() } }
+    AsyncFunction("setAlarm") { () async -> Bool in
+      await WakeUp.follow()
+    }
+
     AsyncFunction("place") { (ask: Bool, promise: Promise) in
       Whereabouts.shared.find(asking: ask) { promise.resolve($0) }
     }.runOnQueue(.main)
@@ -83,6 +94,12 @@ public class LiveAudioModule: Module {
     Function("reconnect") { (url: String, connection: Int) in
       self.onMain { LivePlayer.shared.reconnect(url, from: connection) }
     }
+    Function("playTalk") { (id: String, url: String, title: String, hosts: String) in
+      self.onMain { LivePlayer.shared.playTalk(id, url: url, title: title, hosts: hosts) }
+    }
+    Function("pauseTalk") { self.onMain { LivePlayer.shared.pauseTalk() } }
+    Function("resumeTalk") { self.onMain { LivePlayer.shared.resumeTalk() } }
+    Function("endTalk") { self.onMain { LivePlayer.shared.endTalk() } }
     Function("setNowPlaying") { (title: String, artist: String, show: String) in
       self.onMain { LivePlayer.shared.describe(title: title, artist: artist, show: show) }
     }

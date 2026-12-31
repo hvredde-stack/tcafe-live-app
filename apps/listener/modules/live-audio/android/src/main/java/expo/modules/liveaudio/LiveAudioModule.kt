@@ -2,6 +2,7 @@ package expo.modules.liveaudio
 
 import android.content.ComponentName
 import android.content.Context
+import android.view.HapticFeedbackConstants
 import androidx.core.os.bundleOf
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
@@ -31,6 +32,9 @@ class LiveAudioModule : Module() {
     override fun asked() = sendEvent("onPlay", bundleOf())
 
     override fun voted(vote: String) = sendEvent("onVote", bundleOf("vote" to vote))
+
+    override fun told(talk: Map<String, Any?>) =
+      sendEvent("onTalk", bundleOf(*talk.toList().toTypedArray()))
   }
 
   private fun settings() = context.getSharedPreferences("live-audio", Context.MODE_PRIVATE)
@@ -43,7 +47,7 @@ class LiveAudioModule : Module() {
 
   override fun definition() = ModuleDefinition {
     Name("LiveAudio")
-    Events("onChange", "onOnline", "onPlay", "onVote", "onVolume")
+    Events("onChange", "onOnline", "onPlay", "onVote", "onVolume", "onTalk")
 
     OnCreate {
       volume = PhoneVolume(context.applicationContext) {
@@ -68,8 +72,32 @@ class LiveAudioModule : Module() {
       }
     }
 
+    // Woken by the alarm and now looking at the app.
+    OnActivityEntersForeground { onMain { player().looking = true } }
+    OnActivityEntersBackground { onMain { player().looking = false } }
+
+    Function("alarmState") { if (Alarm.allowed(context)) "yes" else "no" }
+    Function("allowAlarms") { Alarm.ask(context) }
+    AsyncFunction("setAlarm") {
+      Alarm.schedule(context)
+      Alarm.allowed(context)
+    }
+
+    Function("playTalk") { id: String, url: String, title: String, hosts: String ->
+      onMain { player().playTalk(id, url, title, hosts) }
+    }
+    Function("pauseTalk") { onMain { player().pauseTalk() } }
+    Function("resumeTalk") { onMain { player().resumeTalk() } }
+    Function("endTalk") { onMain { player().endTalk() } }
+
     Function("volume") { volume?.level ?: 0.0 }
     Function("setVolume") { level: Double -> volume?.level = level }
+    Function("tap") {
+      onMain {
+        appContext.currentActivity?.window?.decorView
+          ?.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+      }
+    }
 
     Function("saved") { key: String -> settings().getString(key, null) }
     Function("save") { key: String, value: String ->

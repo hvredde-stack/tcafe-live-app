@@ -1,7 +1,7 @@
 import { useContext, useEffect, useState } from "react";
-import { ActivityIndicator, Text, View } from "react-native";
+import { ActivityIndicator, View } from "react-native";
 import Svg, { Circle, Path } from "react-native-svg";
-import { Look } from "./look";
+import { Label, Look } from "./look";
 import { columns, land, onMap, parsePlaces, rowStep } from "./map";
 import type { Place } from "./map";
 import { Sheet } from "./sheet";
@@ -31,8 +31,9 @@ export function MapPanel({
   count: string;
   fetchPlaces: () => Promise<unknown>;
 }) {
+  const { t } = useContext(Look);
   return (
-    <Sheet title="Who’s listening" open={open} onClose={onClose}>
+    <Sheet title={t("Who’s listening")} open={open} onClose={onClose}>
       <Places count={count} fetchPlaces={fetchPlaces} />
     </Sheet>
   );
@@ -45,7 +46,7 @@ function Places({
   count: string;
   fetchPlaces: () => Promise<unknown>;
 }) {
-  const { theme, styles } = useContext(Look);
+  const { theme, styles, t } = useContext(Look);
   const [places, setPlaces] = useState<Place[] | null>(null);
   const [failed, setFailed] = useState(false);
   useEffect(() => {
@@ -63,19 +64,19 @@ function Places({
 
   const names = places?.map(({ name }) => name) ?? [];
   const said = failed
-    ? "The map could not be loaded. Please try again later."
+    ? t("The map could not be loaded. Please try again later.")
     : !places
       ? " "
       : names.length
-        ? `Last 24 hours: ${names.join("  ·  ")}`
-        : "Be the first on the map today. Press play and you light it up.";
+        ? t("Last 24 hours: {places}", { places: names.join("  ·  ") })
+        : t("Be the first on the map today. Press play and you light it up.");
   return (
     <>
-      {count ? <Text style={styles.crowd}>{count}</Text> : null}
+      {count ? <Label style={styles.crowd} text={count} /> : null}
       <View
         style={styles.map}
         accessible
-        accessibilityLabel={`Map of listeners. ${said}`}
+        accessibilityLabel={`${t("Map of listeners.")} ${said}`}
       >
         <Svg width="100%" height="100%" viewBox={`0 0 ${columns} ${height}`}>
           <Path d={dots} fill={theme.empty} />
@@ -99,12 +100,11 @@ function Places({
           <ActivityIndicator style={styles.mapWait} color={theme.accent} />
         ) : null}
       </View>
-      <Text style={styles.cities} accessibilityLiveRegion="polite">
-        {said}
-      </Text>
-      <Text style={styles.small}>
-        Places are rough and never come from your phone’s location.
-      </Text>
+      <Label style={styles.cities} text={said} live />
+      <Label
+        style={styles.small}
+        text={t("Places are rough and never come from your phone’s location.")}
+      />
     </>
   );
 }
