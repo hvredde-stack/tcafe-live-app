@@ -6,6 +6,7 @@ import {
   Pressable,
   Text,
   useWindowDimensions,
+  View,
 } from "react-native";
 import type { ReactNode } from "react";
 import type { GestureResponderEvent } from "react-native";
@@ -16,17 +17,44 @@ import Svg, {
   RadialGradient,
   Stop,
 } from "react-native-svg";
-import arm from "../assets/chai-arm.webp";
-import body from "../assets/chai-body.webp";
-import happy from "../assets/chai-happy.webp";
-import lids from "../assets/chai-lids.webp";
-import mouth from "../assets/chai-mouth.webp";
+import armChai from "../assets/chai/chai-arm.webp";
+import armMidnight from "../assets/chai/midnight-arm.webp";
+import armSunset from "../assets/chai/sunset-arm.webp";
+import bodyChai from "../assets/chai/chai-body.webp";
+import bodyMidnight from "../assets/chai/midnight-body.webp";
+import bodySunset from "../assets/chai/sunset-body.webp";
+import happyChai from "../assets/chai/chai-happy.webp";
+import happyMidnight from "../assets/chai/midnight-happy.webp";
+import happySunset from "../assets/chai/sunset-happy.webp";
+import lidsChai from "../assets/chai/chai-lids.webp";
+import lidsMidnight from "../assets/chai/midnight-lids.webp";
+import lidsSunset from "../assets/chai/sunset-lids.webp";
+import mouthChai from "../assets/chai/chai-mouth.webp";
+import mouthMidnight from "../assets/chai/midnight-mouth.webp";
+import mouthSunset from "../assets/chai/sunset-mouth.webp";
 import heart from "../assets/scenery/heart.webp";
 import { Guests, places } from "./guests";
 import type { Guest } from "./guests";
 import { Look } from "./look";
 import type { Mood } from "./mood";
 import { useMotion } from "./motion";
+import { Steam } from "./steam";
+
+/** Singing chai's parts in the light of each theme: scripts/light-chai.mjs. */
+const lit = {
+  sunset: {
+    ...{ arm: armSunset, body: bodySunset, mouth: mouthSunset },
+    ...{ lids: lidsSunset, happy: happySunset },
+  },
+  midnight: {
+    ...{ arm: armMidnight, body: bodyMidnight, mouth: mouthMidnight },
+    ...{ lids: lidsMidnight, happy: happyMidnight },
+  },
+  chai: {
+    ...{ arm: armChai, body: bodyChai, mouth: mouthChai },
+    ...{ lids: lidsChai, happy: happyChai },
+  },
+};
 
 /** Steps of [where to, milliseconds], played round and round. */
 type Moves = readonly (readonly [number, number])[];
@@ -219,11 +247,17 @@ export function SingingChai({
   /** What hangs in the sky behind it. */
   sky: ReactNode;
 }) {
-  const { styles, t } = useContext(Look);
+  const { styles, theme, t } = useContext(Look);
+  const { arm, body, mouth, lids, happy } = lit[theme.id];
   // Android phones leave more room here than an iPhone does; it goes to the
   // sky, not to a bigger glass. A phone works out the width before it limits
   // the height, so both need a limit to keep the shape.
   const tallest = useWindowDimensions().height * 0.21;
+  const [room, setRoom] = useState({ width: 0, height: 0 });
+  const glass =
+    Platform.OS === "android"
+      ? Math.min(room.height * 0.74, tallest)
+      : room.height * 0.74;
   const motion = useMotion();
   const [taps, setTaps] = useState(0);
   const [laughing, setLaughing] = useState(false);
@@ -232,7 +266,6 @@ export function SingingChai({
   const open = usePlayed(act.mouth, motion, 1);
   const wave = usePlayed(act.arm, motion, 0);
   const shut = usePlayed(act.eyes, motion, 0);
-  const [room, setRoom] = useState({ width: 0, height: 0 });
   const { chai } = places(guests.length, room.width, room.height, small);
   const [aside] = useState(() => ({
     x: new Animated.Value(0),
@@ -305,6 +338,14 @@ export function SingingChai({
           ]}
         >
           <Shadow />
+          {/* A small phone has no sky above the glass for it. */}
+          {small || !room.height ? null : (
+            <View
+              style={[steamPlace, { height: steamFor(room.height, glass) }]}
+            >
+              <Steam rise={14} />
+            </View>
+          )}
           <Animated.View
             style={[
               styles.chaiMoving,
@@ -459,14 +500,26 @@ function Note({
   );
 }
 
-/** Where it touches the ground. */
+/** Behind the foam, and up into the sky. */
+const steamPlace = {
+  ...({ position: "absolute", left: "13%", bottom: "93%" } as const),
+  width: "56%",
+} as const;
+/** The city stands in the uppermost 44; only the thin end comes near it. */
+const steamFor = (room: number, glass: number) =>
+  Math.max(44, Math.min(glass * 0.58, room - glass - 44 + glass * 0.07 + 14));
+
+/**
+ * Where it touches the ground, and the long shadow to the right: the sun and
+ * the moon stand low on the left.
+ */
 function Shadow() {
   return (
     <Svg
-      style={{ position: "absolute", bottom: "-5%", left: "4%" }}
-      width="72%"
-      height="13%"
-      viewBox="0 0 100 20"
+      style={{ position: "absolute", bottom: "-7%", left: "4%" }}
+      width="124%"
+      height="15%"
+      viewBox="0 0 172 23"
       preserveAspectRatio="none"
     >
       <Defs>
@@ -476,6 +529,11 @@ function Shadow() {
           <Stop offset={1} stopColor="#000" stopOpacity={0} />
         </RadialGradient>
       </Defs>
+      <Ellipse
+        {...{ cx: 104, cy: 12.5, rx: 68, ry: 8, opacity: 0.75 }}
+        fill="url(#feet)"
+        transform="rotate(2 60 10)"
+      />
       <Ellipse cx={50} cy={10} rx={50} ry={10} fill="url(#feet)" />
     </Svg>
   );

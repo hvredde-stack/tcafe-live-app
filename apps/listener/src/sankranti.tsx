@@ -130,13 +130,13 @@ const petals = Array.from({ length: 8 }, (_, index) => index * 45);
 
 /** Drawn on the ground, so it is seen from the side. */
 export function Muggu({ width, feet }: { width: number; feet: number }) {
-  const wide = Math.min(width * 0.82, 340);
-  const tall = wide * 0.27;
+  const wide = Math.min(width * 0.72, 310);
+  const tall = wide * 0.17;
   return (
     <Svg
       style={{
         ...{ position: "absolute", left: (width - wide) / 2 },
-        top: feet - tall * 0.78,
+        top: feet - tall * 0.6,
       }}
       width={wide}
       height={tall}
@@ -186,7 +186,7 @@ export function Bhogi({
   motion: boolean;
 }) {
   const id = useId();
-  const size = 76;
+  const size = 60;
   return (
     <View
       style={{

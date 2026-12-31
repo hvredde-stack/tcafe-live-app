@@ -19,6 +19,9 @@ import Svg, {
   Rect,
   Stop,
 } from "react-native-svg";
+import chaiChai from "../assets/chai/chai-whole.webp";
+import chaiMidnight from "../assets/chai/midnight-whole.webp";
+import chaiSunset from "../assets/chai/sunset-whole.webp";
 import cloudChai from "../assets/scenery/cloud-chai.webp";
 import cloudMidnight from "../assets/scenery/cloud-midnight.webp";
 import cloudSunset from "../assets/scenery/cloud-sunset.webp";
@@ -37,11 +40,21 @@ import { Look } from "./look";
 import { useMotion, useRound } from "./motion";
 import { Bhogi, Kites, Muggu } from "./sankranti";
 import type { Outside } from "./weather";
+import { Bird, Village } from "./village";
 
 export const pictures = {
-  sunset: { ground: groundSunset, cloud: cloudSunset, sun: sunSunset },
-  midnight: { ground: groundMidnight, cloud: cloudMidnight, sun: moon },
-  chai: { ground: groundChai, cloud: cloudChai, sun: sunChai },
+  sunset: {
+    ...{ ground: groundSunset, cloud: cloudSunset, sun: sunSunset },
+    chai: chaiSunset,
+  },
+  midnight: {
+    ...{ ground: groundMidnight, cloud: cloudMidnight, sun: moon },
+    chai: chaiMidnight,
+  },
+  chai: {
+    ...{ ground: groundChai, cloud: cloudChai, sun: sunChai },
+    chai: chaiChai,
+  },
 };
 /** The same hills when snow lies outside. */
 const underSnow = {
@@ -70,8 +83,8 @@ export interface Touch {
 }
 
 /**
- * The time of day behind Singing chai: a sunset with palms, a village at
- * night or a morning, in the weather of the listener's own city. It ends at
+ * The time of day behind Singing chai: a Telugu village at sunset, at night or
+ * in the morning, in the weather of the listener's own city. It ends at
  * `feet`, where Singing chai stands; below are the theme's plain colours, for
  * the words.
  */
@@ -92,8 +105,7 @@ export function Scene({
   const insets = useSafeAreaInsets();
   const motion = useMotion();
   const id = useId();
-  const { cloud, ground: grass } = pictures[theme.id];
-  const ground = outside.white ? underSnow[theme.id] : grass;
+  const { cloud, ground } = pictures[theme.id];
   const { grey, hot, falls, much, wind } = outside;
 
   const wide = Math.max(width, 380);
@@ -104,6 +116,10 @@ export function Scene({
   const top = feet - tall * 0.68;
   const hills = Math.max(top + tall * 0.2, under + 40);
   const part = (y: number) => Math.min(1, Math.max(0, y / height));
+  const land = {
+    ...({ position: "absolute", top, left: (width - wide) / 2 } as const),
+    ...{ width: wide, height: tall },
+  };
   return (
     <View style={StyleSheet.absoluteFill} pointerEvents="none">
       <Svg style={StyleSheet.absoluteFill} width="100%" height="100%">
@@ -174,17 +190,40 @@ export function Scene({
         <Kites {...{ width, motion, under, hills, long: feet - under }} />
       ) : null}
 
-      <Image
-        source={ground}
-        resizeMode="stretch"
-        style={{
-          ...{ position: "absolute", top, left: (width - wide) / 2 },
-          ...{ width: wide, height: tall },
-        }}
+      <Image source={ground} resizeMode="stretch" style={land} />
+      {outside.white ? (
+        // It comes over the grass, which stays until the snow is there.
+        <Soft key={theme.id}>
+          <Image
+            source={underSnow[theme.id]}
+            resizeMode="stretch"
+            style={land}
+          />
+        </Soft>
+      ) : null}
+      <Village
+        {...{ id: theme.id, motion }}
+        quiet={grey > 0 || falls !== null || outside.white}
+        ground={{ left: (width - wide) / 2, top, wide, tall }}
       />
+      {top + tall * 0.1 < under ? (
+        // The trees reach the station's name: the sky's haze keeps it clear.
+        <Svg
+          style={{ position: "absolute" }}
+          {...{ width: "100%", height: under + 16 }}
+        >
+          <Defs>
+            <LinearGradient id={`haze${id}`} x1="0" y1="0" x2="0" y2="1">
+              <Stop offset={0.5} stopColor={theme.air[0]} stopOpacity={0.8} />
+              <Stop offset={1} stopColor={theme.air[0]} stopOpacity={0} />
+            </LinearGradient>
+          </Defs>
+          <Rect width="100%" height="100%" fill={`url(#haze${id})`} />
+        </Svg>
+      ) : null}
       {sankranti ? (
         <>
-          <Bhogi x={width * 0.17} y={feet - tall * 0.13} motion={motion} />
+          <Bhogi x={width * 0.29} y={feet - tall * 0.09} motion={motion} />
           <Muggu width={width} feet={feet} />
         </>
       ) : null}
@@ -514,45 +553,12 @@ function Visitor({
         [-24, 13, 17],
         [-30, -11, 15],
       ].map(([x, down, size], index) => (
-        <Bird key={index} x={x!} y={down!} size={size!} late={index * 0.27} />
-      ))}
-    </Animated.View>
-  );
-}
-
-function Bird({
-  x,
-  y,
-  size,
-  late,
-}: {
-  x: number;
-  y: number;
-  size: number;
-  late: number;
-}) {
-  const { theme } = useContext(Look);
-  const flap = useRound(620, true, late);
-  return (
-    <Animated.View
-      style={{
-        ...{ position: "absolute", left: x, top: y },
-        transform: [
-          {
-            scaleY: flap.interpolate({
-              inputRange: [0, 0.5, 1],
-              outputRange: [1, -0.35, 1],
-            }),
-          },
-        ],
-      }}
-    >
-      <Svg width={size} height={size / 2} viewBox="0 0 24 12">
-        <Path
-          d="M1 2 Q7 0 12 8 Q17 0 23 2 Q17 3 12 11 Q7 3 1 2 Z"
-          fill={theme.light ? "#3d5a80" : "#2a1230"}
+        <Bird
+          key={index}
+          {...{ x: x!, y: down!, size: size!, late: index * 0.27 }}
+          color={theme.light ? "#3d5a80" : "#2a1230"}
         />
-      </Svg>
+      ))}
     </Animated.View>
   );
 }

@@ -37,7 +37,6 @@ import Svg, {
   RadialGradient,
 } from "react-native-svg";
 import { statusPath } from "@radio/station-contract";
-import chai from "../assets/singing-chai.webp";
 import liveAudio from "../modules/live-audio";
 import { SpeakerButton, SystemVolume } from "../modules/live-audio/views";
 import {
@@ -277,7 +276,7 @@ function showInCar() {
     parsePlace(liveAudio.saved(SHARED_PLACE)),
     new Date(),
   );
-  const { sun, ground } = pictures[theme.id];
+  const { sun, ground, chai } = pictures[theme.id];
   const address = (picture: ImageSourcePropType) =>
     Image.resolveAssetSource(picture)?.uri ?? "";
   const car = carFor(view, say.voteFor);
