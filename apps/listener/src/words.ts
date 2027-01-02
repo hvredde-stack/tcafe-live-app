@@ -110,36 +110,22 @@ const telugu = {
   "I’m listening to": "నేను వింటున్నది",
 
   // Say something
-  "Song request": "పాట కావాలి",
-  Dedication: "డెడికేషన్",
   Feedback: "మీ అభిప్రాయం",
-  "Which song would you like?": "ఏ పాట కావాలి?",
-  "Which song, for whom, and why?": "ఏ పాట, ఎవరి కోసం, ఎందుకు?",
+  "Topic idea": "టాపిక్ ఐడియా",
+  Problem: "ప్రాబ్లం",
   "What do you love? What should change?": "ఏది నచ్చింది? ఏది మారాలి?",
+  "What should our RJs talk about?": "మా RJలు దేని గురించి మాట్లాడాలి?",
+  "What went wrong, and on which phone?": "ఏం పని చెయ్యట్లేదు? ఏ ఫోన్‌లో?",
   "Please write a few words first.": "ముందు కొన్ని మాటలు రాయండి.",
   "It was not sent. Please leave out links and try again.":
     "వెళ్ళలేదు. లింకులు లేకుండా మళ్ళీ పంపండి.",
   "Thank you! Your message reached TCafe Live.":
     "థాంక్యూ! మీ మెసేజ్ మాకు చేరింది.",
-  "If it is picked, your phone tells you while the radio is playing.":
-    "దాన్ని ఎంచుకుంటే, రేడియో ప్లే అవుతున్నప్పుడు మీ ఫోన్‌లో చెప్తాం.",
   "Your message": "మీ మెసేజ్",
   "Name (optional)": "పేరు (ఇష్టమైతే)",
   "City (optional)": "ఊరు (ఇష్టమైతే)",
   "Sending…": "వెళ్తోంది…",
   Send: "పంపండి",
-
-  // Notifications
-  "You’re on TCafe Live!": "TCafe Live లో మీ మాట!",
-  "Your song request is on air. Listen now.":
-    "మీరు అడిగిన పాట ఇప్పుడు వస్తోంది. వినండి.",
-  "Your dedication is on air. Listen now.":
-    "మీ డెడికేషన్ ఇప్పుడు వస్తోంది. వినండి.",
-  "The team picked yours": "మీది ఎంచుకున్నాం",
-  "Your song request was picked for the radio. Keep listening!":
-    "మీరు అడిగిన పాట రేడియోలో వస్తుంది. వింటూ ఉండండి!",
-  "Your dedication was picked for the radio. Keep listening!":
-    "మీ డెడికేషన్ రేడియోలో వస్తుంది. వింటూ ఉండండి!",
 
   // What the phone tells about
   Notifications: "నోటిఫికేషన్లు",

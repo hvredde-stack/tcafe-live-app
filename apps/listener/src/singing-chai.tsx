@@ -252,7 +252,7 @@ export function SingingChai({
   // Android phones leave more room here than an iPhone does; it goes to the
   // sky, not to a bigger glass. A phone works out the width before it limits
   // the height, so both need a limit to keep the shape.
-  const tallest = useWindowDimensions().height * 0.21;
+  const tallest = useWindowDimensions().height * 0.24;
   const [room, setRoom] = useState({ width: 0, height: 0 });
   const glass =
     Platform.OS === "android"
@@ -303,7 +303,7 @@ export function SingingChai({
 
   return (
     <Pressable
-      style={[styles.chai, { minHeight: small ? 80 : 200 }]}
+      style={[styles.chai, { minHeight: small ? 80 : 140 }]}
       onPress={onSky}
       onLayout={({ nativeEvent: { layout } }) => {
         setRoom({ width: layout.width, height: layout.height });

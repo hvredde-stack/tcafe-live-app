@@ -111,8 +111,12 @@ export function Scene({
   const wide = Math.max(width, 380);
   const under = insets.top + 68;
   const whole = (wide * 760) / 1200;
-  // On a small phone the hills are lower, clear of the station's name.
-  const tall = Math.min(whole, Math.max(whole * 0.8, (feet - under) / 0.58));
+  // On a small phone the hills are lower, clear of the station's name, the sun
+  // and the moon.
+  const tall = Math.min(
+    whole,
+    Math.max(whole * 0.74, (feet - under - 45) / 0.68),
+  );
   const top = feet - tall * 0.68;
   const hills = Math.max(top + tall * 0.2, under + 40);
   const part = (y: number) => Math.min(1, Math.max(0, y / height));

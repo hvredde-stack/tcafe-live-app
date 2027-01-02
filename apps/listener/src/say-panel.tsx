@@ -9,12 +9,12 @@ import { Sheet } from "./sheet";
 import type { Phrase } from "./words";
 
 const hints: Record<Kind, Phrase> = {
-  "Song request": "Which song would you like?",
-  Dedication: "Which song, for whom, and why?",
   Feedback: "What do you love? What should change?",
+  "Topic idea": "What should our RJs talk about?",
+  Problem: "What went wrong, and on which phone?",
 };
 
-/** One place for requests, dedications and feedback. */
+/** One place for feedback, ideas for the RJs and problems. */
 export function SayPanel({
   open,
   onClose,
@@ -22,13 +22,12 @@ export function SayPanel({
 }: {
   open: boolean;
   onClose: () => void;
-  /** Resolves to true when the phone will tell the listener what happens. */
-  send: (draft: Omit<Draft, "song">) => Promise<boolean>;
+  send: (draft: Omit<Draft, "song">) => Promise<void>;
 }) {
   const { t } = useContext(Look);
   // Kept here, so that closing the panel by accident loses no words.
   const [draft, setDraft] = useState<Draft>({
-    kind: "Song request",
+    kind: "Feedback",
     message: "",
     name: "",
     city: "",
@@ -51,12 +50,11 @@ function Form({
 }: {
   draft: Draft;
   change: (part: Partial<Draft>) => void;
-  send: (draft: Draft) => Promise<boolean>;
+  send: (draft: Draft) => Promise<void>;
 }) {
   const { theme, styles, t } = useContext(Look);
   const { kind, message, name, city } = draft;
   const [state, setState] = useState<"writing" | "sending" | "sent">("writing");
-  const [follows, setFollows] = useState(false);
   const [problem, setProblem] = useState("");
 
   const press = async () => {
@@ -65,7 +63,7 @@ function Form({
     setProblem("");
     setState("sending");
     try {
-      setFollows(await send(draft));
+      await send(draft);
       change({ message: "" });
       setState("sent");
     } catch {
@@ -79,15 +77,7 @@ function Form({
       <Label
         style={styles.sheetNote}
         live
-        text={[
-          t("Thank you! Your message reached TCafe Live."),
-          follows &&
-            t(
-              "If it is picked, your phone tells you while the radio is playing.",
-            ),
-        ]
-          .filter(Boolean)
-          .join(" ")}
+        text={t("Thank you! Your message reached TCafe Live.")}
       />
     );
   const field = {

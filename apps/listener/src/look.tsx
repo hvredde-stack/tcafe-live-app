@@ -149,10 +149,9 @@ const makeStyles = (theme: Theme) =>
       justifyContent: "center",
       gap: 8,
       maxWidth: "100%",
-      // The same with and without faces, so that nothing below moves.
-      minHeight: 48,
-      marginTop: 12,
+      marginTop: 8,
     },
+    hostRowTight: { marginTop: 6 },
     guests: { ...StyleSheet.absoluteFill },
     guest: { position: "absolute", bottom: 6 },
     guestRing: {
@@ -174,7 +173,8 @@ const makeStyles = (theme: Theme) =>
       borderWidth: 2,
       borderColor: theme.accent,
     },
-    hostWords: { flexShrink: 1, gap: 2, marginLeft: 4 },
+    faceTight: { width: 28, height: 28, borderRadius: 14 },
+    hostWords: { flexShrink: 1, marginLeft: 4 },
     chai: { flexGrow: 1, width: "100%", marginBottom: 12 },
     // In the sky above its head; on a small phone beside it, on the grass
     // below the house.
@@ -264,17 +264,27 @@ const makeStyles = (theme: Theme) =>
     },
     story: { alignSelf: "center", marginBottom: 8 },
     second: { minHeight: 48, alignItems: "center", justifyContent: "center" },
-    // Room for a long title or a long line of singers, so that the page stays
-    // still from song to song.
-    song: { width: "100%", minHeight: 118, marginTop: 8 },
-    songSmall: { minHeight: 96, marginTop: 4 },
+    // Title, singer and show stand close together in a room that is always as
+    // high, so that the page stays still from song to song.
+    about: {
+      width: "100%",
+      minHeight: 130,
+      marginTop: 8,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    aboutSmall: { marginTop: 4 },
+    song: { width: "100%" },
     songWords: {
-      flexGrow: 1,
       width: "100%",
       alignItems: "center",
       justifyContent: "center",
     },
+    // As wide as the page: Android measures some Telugu words too narrow and
+    // then drops the last one.
+    songLine: { width: "100%" },
     songOld: { ...StyleSheet.absoluteFill },
+    songCount: { position: "absolute", top: 0, opacity: 0 },
     // Wider than the button, and centred on it.
     glow: {
       position: "absolute",
@@ -306,6 +316,9 @@ const makeStyles = (theme: Theme) =>
       color: theme.text,
       textAlign: "center",
     },
+    // Telugu lines are taller.
+    titleTelugu: { fontSize: 30 },
+    titleTwo: { fontSize: 22, lineHeight: 28, letterSpacing: -0.5 },
     artist: {
       fontFamily: body,
       fontSize: 17,
@@ -314,6 +327,7 @@ const makeStyles = (theme: Theme) =>
       textAlign: "center",
       marginTop: 5,
     },
+    artistTwo: { fontSize: 15, lineHeight: 20 },
     timing: { width: "100%", marginTop: 16 },
     noTiming: { opacity: 0 },
     track: {
@@ -441,7 +455,6 @@ const makeStyles = (theme: Theme) =>
       alignItems: "center",
       gap: 8,
       paddingHorizontal: 18,
-      marginTop: 12,
       borderRadius: 999,
       backgroundColor: theme.live,
     },
@@ -747,7 +760,7 @@ export function Words({
   header = false,
   fixed = false,
   ...more
-}: {
+}: Pick<TextProps, "onTextLayout"> & {
   text: string;
   style: StyleProp<TextStyle>;
   lines?: number;

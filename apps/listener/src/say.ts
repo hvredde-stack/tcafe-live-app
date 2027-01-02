@@ -1,5 +1,4 @@
 import {
-  parseShoutout,
   reactionsPath,
   shoutoutsPath,
   votesPath,
@@ -7,7 +6,7 @@ import {
 import { isTalk } from "./radio.ts";
 
 export type Vote = "up" | "down";
-export const kinds = ["Song request", "Dedication", "Feedback"] as const;
+export const kinds = ["Feedback", "Topic idea", "Problem"] as const;
 export type Kind = (typeof kinds)[number];
 
 export interface Draft {
@@ -15,15 +14,8 @@ export interface Draft {
   message: string;
   name: string;
   city: string;
-  /** The song on air, so that feedback says what it is about. */
+  /** What was on air, so that the message says what it is about. */
   song?: string;
-}
-
-interface Sent {
-  id: string;
-  kind: Kind;
-  at: number;
-  picked: boolean;
 }
 
 interface Dependencies {
@@ -31,19 +23,16 @@ interface Dependencies {
   /** What the phone keeps between starts. */
   saved(key: string): string | null;
   save(key: string, value: string): void;
-  notify(title: string, body: string): void;
   now?: () => number;
 }
 
-const ASK_MS = 45_000;
-const FORGET_MS = 3 * 86_400_000;
 const MOST_VOTES = 200;
 /** Hearts travel together, this long after the last tap. */
 const HEARTS_REST_MS = 2500;
 /** The same hosts talk again after a song; that is another talk. */
 const SAME_TALK_MS = 150_000;
 
-/** The website's feedback form uses the same mailbox and the same limits. */
+/** The website's form uses the same mailbox and the same limits. */
 export function messageBody({ kind, message, name, city, song }: Draft) {
   const text = message.trim();
   if (text.length < 4) return null;
@@ -52,16 +41,15 @@ export function messageBody({ kind, message, name, city, song }: Draft) {
     city: city.trim() || undefined,
     region: "OTHER",
     message: `[${kind}] ${text}`.slice(0, 240),
-    dedicationTrackHint: kind === "Feedback" ? song : undefined,
+    dedicationTrackHint: song?.slice(0, 100),
   };
 }
 
-/** The thumbs, and the messages to the station with what became of them. */
+/** The thumbs, the hearts and the messages to the station. */
 export function createSay({
   request,
   saved,
   save,
-  notify,
   now = Date.now,
 }: Dependencies) {
   const read = <T>(key: string, empty: T): T => {
@@ -72,9 +60,6 @@ export function createSay({
     }
   };
   let votes = read<[string, Vote][]>("votes", []);
-  let sent = read<Sent[]>("sent", []);
-  let nextAskAt = 0;
-  let asking = false;
 
   // Made up on this phone and used for nothing else.
   function phone() {
@@ -144,45 +129,12 @@ export function createSay({
   async function send(draft: Draft) {
     const body = messageBody(draft);
     if (!body) throw new Error("Please write a few words first.");
-    const reply = (await request(shoutoutsPath, body)) as { shoutout: unknown };
-    const { id } = parseShoutout(reply.shoutout);
-    if (draft.kind === "Feedback") return;
-    sent = [...sent, { id, kind: draft.kind, at: now(), picked: false }];
-    save("sent", JSON.stringify(sent.slice(-10)));
+    await request(shoutoutsPath, body);
   }
 
-  /** Called every second or so; asks only while a message is waiting. */
-  async function check() {
-    const at = now();
-    if (hearts.count && at - hearts.at >= HEARTS_REST_MS) sendHearts();
-    if (!sent.length || asking || at < nextAskAt) return;
-    asking = true;
-    nextAskAt = at + ASK_MS;
-    const before = sent;
-    const kept: Sent[] = [];
-    for (const item of before) {
-      if (at - item.at > FORGET_MS) continue;
-      const status = await request(`${shoutoutsPath}/${item.id}`).then(
-        (reply) => (reply as { status?: string }).status,
-        () => null,
-      );
-      const what = item.kind === "Dedication" ? "dedication" : "song request";
-      if (status === "aired") {
-        notify("You’re on TCafe Live!", `Your ${what} is on air. Listen now.`);
-        continue;
-      }
-      if (status === "rejected") continue;
-      if (status === "approved" && !item.picked)
-        notify(
-          "The team picked yours",
-          `Your ${what} was picked for the radio. Keep listening!`,
-        );
-      kept.push({ ...item, picked: item.picked || status === "approved" });
-    }
-    // A message sent meanwhile stays.
-    sent = [...kept, ...sent.filter((item) => !before.includes(item))];
-    save("sent", JSON.stringify(sent));
-    asking = false;
+  /** Called every second or so: sends the hearts once the taps have ended. */
+  function check() {
+    if (hearts.count && now() - hearts.at >= HEARTS_REST_MS) sendHearts();
   }
 
   const share = (title: string) => react(title, "share");

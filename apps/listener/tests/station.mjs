@@ -27,6 +27,15 @@ const songs = [
   },
   { title: "క్షణం క్షణం ప్రేమ స్వర్గం", artist: null },
   { title: "Gowri + Obulesu · After-song RJ", artist: null },
+  // Two lines of title, and two lines of singers.
+  {
+    title: "సామజవరగమన నిను చూసి ఆగగలనా మనసు మీద",
+    artist: "పరీక్ష గాయకుడు, పరీక్ష గాయని",
+  },
+  {
+    title: "పరీక్ష పాట",
+    artist: "పరీక్ష గాయకుడు, పరీక్ష గాయని, రెండో గాయకుడు మరియు బృందం",
+  },
 ];
 const state = { live: true, stream: "ok", api: true, song: 0, crowd: 0 };
 const numbers = ["song", "crowd", "much", "wind", "celsius"];

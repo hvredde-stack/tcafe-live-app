@@ -180,11 +180,6 @@ const say = createSay({
   request: fetchFromStation,
   saved: (key) => liveAudio.saved(key),
   save: (key, value) => liveAudio.save(key, value),
-  notify: (title, body) => {
-    const t = wordsFor(languageNamed(liveAudio.saved("language")));
-    const said = (text: string) => (isPhrase(text) ? t(text) : text);
-    liveAudio.notify(said(title), said(body));
-  },
 });
 const talks = createTalkPlayer({
   audio: liveAudio,
@@ -203,11 +198,11 @@ const reportListening = createListening(
 if (liveAudio.saved("place")) liveAudio.save("place", "");
 // The player reports every second while it plays, also with the screen locked.
 liveAudio.addListener("onChange", () => {
-  void say.check();
+  say.check();
   reportListening({ wanted: view.wanted, heard: view.signal === "on-air" });
 });
 
-/** Asked only after a request, when the listener knows what it is for. */
+/** Asked only when the listener turns notifications on. */
 async function allowNotices() {
   if (Platform.OS === "ios") return liveAudio.allowNotices();
   if (Number(Platform.Version) < 33) return true;
@@ -517,7 +512,7 @@ function Screen({
     void wishes.hello();
     const timer = setInterval(() => {
       radio.tick();
-      void say.check();
+      say.check();
     }, 1000);
     return () => {
       app.remove();
@@ -649,34 +644,38 @@ function Screen({
             </Press>
           ) : null}
         </View>
-        <Song title={title} artist={artist} small={small} />
-        <View style={styles.hostRow}>
-          {hosts.map(({ name, picture }) => (
-            <Image
-              key={name}
-              source={picture}
-              style={styles.face}
-              accessible={false}
-            />
-          ))}
-          {hearing ? (
-            <Press
-              accessibilityRole="button"
-              onPress={backToLive}
-              style={styles.live}
-            >
-              <Bars moving={false} lit />
-              <Label style={styles.liveText} text={t("Back to live")} />
-            </Press>
-          ) : (
-            <View style={styles.hostWords}>
-              <Words text={show} style={{ ...styles.show, ...beside }} />
-              {host && !guests.length ? (
-                <Words text={host} style={{ ...styles.host, ...beside }} />
-              ) : null}
+        <Song title={title} artist={artist} small={small}>
+          {(tight) => (
+            <View style={[styles.hostRow, tight && styles.hostRowTight]}>
+              {hosts.map(({ name, picture }) => (
+                <Image
+                  key={name}
+                  source={picture}
+                  style={[styles.face, tight && styles.faceTight]}
+                  accessible={false}
+                />
+              ))}
+              {hearing ? (
+                <Press
+                  accessibilityRole="button"
+                  onPress={backToLive}
+                  style={styles.live}
+                >
+                  <Bars moving={false} lit />
+                  <Label style={styles.liveText} text={t("Back to live")} />
+                </Press>
+              ) : (
+                <View style={styles.hostWords}>
+                  <Words text={show} style={{ ...styles.show, ...beside }} />
+                  {/* Beside a long title their faces say who they are. */}
+                  {host && !guests.length && !(tight && hosts.length) ? (
+                    <Words text={host} style={{ ...styles.host, ...beside }} />
+                  ) : null}
+                </View>
+              )}
             </View>
           )}
-        </View>
+        </Song>
 
         <Progress clock={clock ?? null} />
 
@@ -760,10 +759,7 @@ function Screen({
       <SayPanel
         open={sayOpen}
         onClose={() => setSayOpen(false)}
-        send={async (draft) => {
-          await say.send({ ...draft, song: song ?? undefined });
-          return draft.kind !== "Feedback" && (await allowNotices());
-        }}
+        send={(draft) => say.send({ ...draft, song: opinion ?? undefined })}
       />
 
       <NightPanel
