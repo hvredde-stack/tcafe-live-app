@@ -73,7 +73,14 @@ class LiveAudioModule : Module() {
     }
 
     // Woken by the alarm and now looking at the app.
-    OnActivityEntersForeground { onMain { player().looking = true } }
+    OnActivityEntersForeground {
+      val told = Push.pressed(appContext.currentActivity?.intent)
+      onMain {
+        player().looking = true
+        if (told) player().start()
+      }
+    }
+    OnNewIntent { intent -> if (Push.pressed(intent)) onMain { player().start() } }
     OnActivityEntersBackground { onMain { player().looking = false } }
 
     Function("alarmState") { if (Alarm.allowed(context)) "yes" else "no" }
@@ -102,9 +109,14 @@ class LiveAudioModule : Module() {
     Function("saved") { key: String -> settings().getString(key, null) }
     Function("save") { key: String, value: String ->
       settings().edit().putString(key, value).apply()
+      if (key == "language") RadioWidget.refresh(context, LivePlayer.words)
     }
 
     Function("notify") { title: String, body: String -> Notices.show(context, title, body) }
+
+    AsyncFunction("pushAddress") { promise: Promise ->
+      Push.address(context) { promise.resolve(it) }
+    }
 
     AsyncFunction("place") { _: Boolean, promise: Promise ->
       Whereabouts.find(context) { promise.resolve(it) }

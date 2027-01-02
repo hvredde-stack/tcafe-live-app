@@ -393,6 +393,9 @@ export function talkingNow(station: Station) {
   return talk ? talk[1]!.replaceAll(" + ", " & ") : null;
 }
 
+/** A paid message; the name before it is the client's. */
+const isAd = (title: string) => /\s·\sAd RJ$/i.test(title);
+
 /** Talks after a song have a subject, so listeners can like them too. */
 export const isTalk = (title: string) => /\s·\sAfter-song RJ$/i.test(title);
 
@@ -416,7 +419,7 @@ export function describeStation(station: Station) {
       title = "Short Station Break";
     else if (talkingNow(station)) {
       title = talkingNow(station)!;
-      artist = "On the microphone";
+      artist = isAd(track.title) ? "Advertisement" : "On the microphone";
     } else {
       ({ title, artist } = trackText(track));
       if (artist === station.name) artist = "";

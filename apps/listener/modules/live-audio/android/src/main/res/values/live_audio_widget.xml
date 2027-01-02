@@ -1,0 +1,12 @@
+<resources>
+  <string name="live_audio_widget_small">Small player</string>
+  <string name="live_audio_widget_wide">Wide player</string>
+  <string name="live_audio_widget_about">Play the radio from your home screen</string>
+  <string name="live_audio_station" translatable="false">TCafe Live</string>
+  <string name="live_audio_idle">Tap to play</string>
+  <string name="live_audio_idle_telugu" translatable="false">నొక్కి వినండి</string>
+  <string name="live_audio_play">Play TCafe Live</string>
+  <string name="live_audio_pause">Pause TCafe Live</string>
+  <string name="live_audio_connecting">Connecting…</string>
+  <string name="live_audio_connecting_telugu" translatable="false">కలుస్తోంది…</string>
+</resources>

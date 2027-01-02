@@ -90,6 +90,8 @@ import {
   temperatureQuery,
 } from "./weather";
 import type { Found, Place } from "./weather";
+import { createWishes, wantsAny } from "./wishes";
+import { WishesPanel } from "./wishes-panel";
 import { isPhrase, languageNamed, wordsFor } from "./words";
 import type { Language, Phrase, Translate } from "./words";
 
@@ -215,6 +217,16 @@ async function allowNotices() {
   return answer === PermissionsAndroid.RESULTS.GRANTED;
 }
 
+const wishes = createWishes({
+  request: fetchFromStation,
+  saved: (key) => liveAudio.saved(key),
+  save: (key, value) => liveAudio.save(key, value),
+  allow: allowNotices,
+  address: () => liveAudio.pushAddress(),
+  platform: Platform.OS,
+  language: () => languageNamed(liveAudio.saved("language")),
+});
+
 /**
  * Finds the place. Only `ask`, after the listener chose to save the city, may
  * bring up a question. When the phone no longer asks, the next try opens its
@@ -239,9 +251,12 @@ async function locate(ask: boolean): Promise<Found> {
     if (liveAudio.saved("asked-place")) await Linking.openSettings();
     liveAudio.save("asked-place", "refused");
   }
-  // Allowed, but the location of the whole phone is off.
-  if (ask && !place && Platform.OS === "android")
-    await Linking.sendIntent("android.settings.LOCATION_SOURCE_SETTINGS");
+  // Allowed, but the location, or its "Location Accuracy", is off.
+  if (place === "off") {
+    if (ask)
+      await Linking.sendIntent("android.settings.LOCATION_SOURCE_SETTINGS");
+    return null;
+  }
   return place;
 }
 const savedOnPhone = (key: string) => liveAudio.saved(key);
@@ -358,6 +373,7 @@ export default function App() {
   );
   const speak = (next: Language) => {
     liveAudio.save("language", next);
+    void wishes.hello();
     void melt(() => setLanguage(next));
   };
   return (
@@ -486,14 +502,19 @@ function Screen({
   const [shareOpen, setShareOpen] = useState(false);
   const [mapOpen, setMapOpen] = useState(false);
   const [talksOpen, setTalksOpen] = useState(false);
+  const [wishesOpen, setWishesOpen] = useState(false);
+  const wished = useSyncExternalStore(wishes.watch, wishes.current);
   const hearing = useSyncExternalStore(talks.watch, talks.hearing);
   const alarm = useAlarm();
 
   useEffect(() => {
     const app = AppState.addEventListener("change", (state) => {
-      if (state === "active") radio.online();
+      if (state !== "active") return;
+      radio.online();
+      void wishes.hello();
     });
     radio.online();
+    void wishes.hello();
     const timer = setInterval(() => {
       radio.tick();
       void say.check();
@@ -564,7 +585,13 @@ function Screen({
         sankranti={isSankranti(new Date())}
       />
 
-      <Header choice={choice} onChoice={onChoice} onLanguage={onLanguage} />
+      <Header
+        choice={choice}
+        onChoice={onChoice}
+        onLanguage={onLanguage}
+        told={wantsAny(wished)}
+        onBell={() => setWishesOpen(true)}
+      />
 
       <ScrollView
         style={styles.scroll}
@@ -750,6 +777,11 @@ function Screen({
         onClose={() => setTalksOpen(false)}
         player={talks}
         fetchTalks={fetchTalks}
+      />
+      <WishesPanel
+        open={wishesOpen}
+        onClose={() => setWishesOpen(false)}
+        wishes={wishes}
       />
       <Notice text={notice && t(notice)} top={room.top + 4} />
     </View>

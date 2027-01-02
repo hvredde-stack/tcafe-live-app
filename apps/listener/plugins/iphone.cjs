@@ -4,8 +4,18 @@
 //
 // CarPlay: once Apple has given the developer account the CarPlay audio
 // entitlement, run the prebuild with CARPLAY=1. Without it Xcode cannot sign an
-// app that asks for CarPlay, so it is off otherwise.
-const { readdirSync, readFileSync, writeFileSync } = require("node:fs");
+// app that asks for CarPlay, so it is off otherwise. The same goes for PUSH=1 and
+// the station's notifications, which a free Apple account cannot have.
+//
+// The home screen widget is an app of its own inside the app; it is made from
+// widget/ in withWidget below.
+const {
+  copyFileSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  writeFileSync,
+} = require("node:fs");
 const { join } = require("node:path");
 const {
   withAppDelegate,
@@ -38,6 +48,7 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     guard let scene = scene as? UIWindowScene,
       let app = UIApplication.shared.delegate as? AppDelegate
     else { return }
+    listen(connectionOptions.urlContexts)
     if let running = app.window {
       window = running
       running.windowScene = scene
@@ -47,6 +58,15 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     let window = UIWindow(windowScene: scene)
     self.window = window
     app.start(in: window)
+  }
+
+  func scene(_ scene: UIScene, openURLContexts contexts: Set<UIOpenURLContext>) {
+    listen(contexts)
+  }
+
+  /// The widget was pressed: it opens live-radio://listen.
+  private func listen(_ contexts: Set<UIOpenURLContext>) {
+    if contexts.contains(where: { $0.url.host == "listen" }) { WakeUp.listen() }
   }
 }
 
@@ -90,6 +110,7 @@ class TCafeListenButton: NSObject, ListenButton {
 `;
 
 const carPlay = process.env.CARPLAY === "1";
+const push = process.env.PUSH === "1";
 
 const withScene = (config) =>
   withInfoPlist(
@@ -134,11 +155,16 @@ const withScene = (config) =>
     },
   );
 
-const withCarPlay = (config) =>
+/** What Apple has to allow before it signs the app. */
+const withAllowed = (config) =>
   withEntitlementsPlist(config, (config) => {
-    const key = "com.apple.developer.carplay-audio";
-    if (carPlay) config.modResults[key] = true;
-    else delete config.modResults[key];
+    const allow = (key, value) => {
+      if (value) config.modResults[key] = value;
+      else delete config.modResults[key];
+    };
+    allow("com.apple.developer.carplay-audio", carPlay);
+    // The station sends through Apple's production service only.
+    allow("aps-environment", push && "production");
     return config;
   });
 
@@ -196,9 +222,90 @@ const withRelease = (config) =>
     },
   ]);
 
-// For TestFlight, GitHub's Mac signs with a profile made beforehand. Only the
-// app itself: the packages cannot have one.
-const { APPLE_TEAM, APPLE_PROFILE, BUILD_NUMBER } = process.env;
+const { APPLE_TEAM, APPLE_PROFILE, APPLE_WIDGET_PROFILE, BUILD_NUMBER } =
+  process.env;
+
+const WIDGET = "TCafeWidget";
+const pictures = ["chai", "scene_small", "scene_wide"].map(
+  (name) => `live_audio_${name}.webp`,
+);
+const widgetPlist = ({ version }) => `<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+  <key>CFBundleDevelopmentRegion</key><string>en</string>
+  <key>CFBundleDisplayName</key><string>TCafe Live</string>
+  <key>CFBundleExecutable</key><string>$(EXECUTABLE_NAME)</string>
+  <key>CFBundleIdentifier</key><string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+  <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
+  <key>CFBundleName</key><string>$(PRODUCT_NAME)</string>
+  <key>CFBundlePackageType</key><string>$(PRODUCT_BUNDLE_PACKAGE_TYPE)</string>
+  <key>CFBundleShortVersionString</key><string>${version}</string>
+  <key>CFBundleVersion</key><string>${BUILD_NUMBER ?? "1"}</string>
+  <key>NSExtension</key><dict>
+    <key>NSExtensionPointIdentifier</key><string>com.apple.widgetkit-extension</string>
+  </dict>
+</dict></plist>
+`;
+
+/** Adds the widget's own target, with its code and pictures. */
+function addWidget(project, bundle) {
+  if (project.pbxTargetByName(WIDGET)) return;
+  const { objects } = project.hash.project;
+  // Without these two, xcode leaves out that the app waits for the widget.
+  objects.PBXTargetDependency ??= {};
+  objects.PBXContainerItemProxy ??= {};
+  const code = [`${WIDGET}.swift`];
+  const group = project.addPbxGroup([...code, ...pictures], WIDGET, WIDGET);
+  const { mainGroup } = project.getFirstProject().firstProject;
+  project.addToPbxGroup(group.uuid, mainGroup);
+  const { uuid, pbxNativeTarget } = project.addTarget(
+    ...[WIDGET, "app_extension", WIDGET, `${bundle}.widget`],
+  );
+  project.addBuildPhase(code, "PBXSourcesBuildPhase", "Sources", uuid);
+  project.addBuildPhase(pictures, "PBXResourcesBuildPhase", "Resources", uuid);
+  const list =
+    objects.XCConfigurationList[pbxNativeTarget.buildConfigurationList];
+  for (const { value } of list.buildConfigurations)
+    Object.assign(objects.XCBuildConfiguration[value].buildSettings, {
+      APPLICATION_EXTENSION_API_ONLY: "YES",
+      CODE_SIGN_STYLE: "Automatic",
+      IPHONEOS_DEPLOYMENT_TARGET: "16.0",
+      SWIFT_VERSION: "5.0",
+      TARGETED_DEVICE_FAMILY: '"1"',
+    });
+  // Else the file says that Swift code is of the kind "undefined".
+  for (const file of Object.values(objects.PBXFileReference))
+    for (const key of Object.keys(file))
+      if (typeof file === "object" && file[key] === undefined) delete file[key];
+}
+
+// Apple signs it with a profile of its own. The TestFlight build leaves the
+// widget out until scripts/apple-signing.mjs has made that profile.
+const withWidget = (config) => {
+  if (APPLE_PROFILE && !APPLE_WIDGET_PROFILE) return config;
+  const withFiles = withDangerousMod(config, [
+    "ios",
+    (config) => {
+      const { platformProjectRoot, projectRoot } = config.modRequest;
+      const folder = join(platformProjectRoot, WIDGET);
+      mkdirSync(folder, { recursive: true });
+      const copy = (from, name) =>
+        copyFileSync(join(projectRoot, from, name), join(folder, name));
+      copy("widget", `${WIDGET}.swift`);
+      const drawn = "modules/live-audio/android/src/main/res/drawable-nodpi";
+      for (const name of pictures) copy(drawn, name);
+      writeFileSync(join(folder, `${WIDGET}-Info.plist`), widgetPlist(config));
+      return config;
+    },
+  ]);
+  return withXcodeProject(withFiles, (config) => {
+    addWidget(config.modResults, config.ios.bundleIdentifier);
+    return config;
+  });
+};
+
+// For TestFlight, GitHub's Mac signs with profiles made beforehand. Only the
+// app itself and its widget: the packages cannot have one.
 function sign(project) {
   const all = Object.values(project.pbxXCBuildConfigurationSection());
   for (const { buildSettings } of all) {
@@ -206,7 +313,11 @@ function sign(project) {
     Object.assign(buildSettings, {
       CODE_SIGN_STYLE: "Manual",
       DEVELOPMENT_TEAM: APPLE_TEAM,
-      PROVISIONING_PROFILE_SPECIFIER: `"${APPLE_PROFILE}"`,
+      PROVISIONING_PROFILE_SPECIFIER: `"${
+        /\.widget"?$/.test(buildSettings.PRODUCT_BUNDLE_IDENTIFIER)
+          ? APPLE_WIDGET_PROFILE
+          : APPLE_PROFILE
+      }"`,
       CODE_SIGN_IDENTITY: '"Apple Distribution"',
       '"CODE_SIGN_IDENTITY[sdk=iphoneos*]"': '"Apple Distribution"',
     });
@@ -222,6 +333,9 @@ const withSignature = (config) => {
   });
 };
 
+// The last one named works first, so the widget is there to be signed.
 module.exports = (config) =>
-  withSignature(withRelease(withPods(withCarPlay(withScene(config)))));
+  withWidget(
+    withSignature(withRelease(withPods(withAllowed(withScene(config))))),
+  );
 module.exports.sign = sign;

@@ -1,6 +1,7 @@
 import { useContext, useState } from "react";
 import { Image, Modal, Pressable, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import Svg, { Path } from "react-native-svg";
 import logo from "../assets/logo.png";
 import { Label, Look } from "./look";
 import { Press } from "./press";
@@ -8,15 +9,20 @@ import { themes } from "./themes";
 import type { Choice } from "./themes";
 import { TimeOfDay } from "./time-of-day";
 
-/** The station's name, the language and the colours. */
+/** The station's name, the notifications, the language and the colours. */
 export function Header({
   choice,
   onChoice,
   onLanguage,
+  told,
+  onBell,
 }: {
   choice: Choice;
   onChoice: (choice: Choice) => void;
   onLanguage: () => void;
+  /** The phone tells about something the listener chose. */
+  told: boolean;
+  onBell: () => void;
 }) {
   const { theme, styles, language, t } = useContext(Look);
   const insets = useSafeAreaInsets();
@@ -37,6 +43,24 @@ export function Header({
           TELUGU RADIO
         </Text>
       </View>
+      <Press
+        accessibilityRole="button"
+        accessibilityLabel={t("Notifications")}
+        onPress={onBell}
+        style={[styles.themeButton, styles.bell]}
+        held={styles.pressed}
+      >
+        <Svg width={22} height={22} viewBox="0 0 24 24" fill="none">
+          <Path
+            d="M18 9a6 6 0 1 0-12 0c0 6-2.5 7.5-2.5 7.5h17S18 15 18 9ZM10 20a2.3 2.3 0 0 0 4 0"
+            stroke={told ? theme.accent : theme.text}
+            fill={told ? theme.accent : "none"}
+            strokeWidth={1.9}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        </Svg>
+      </Press>
       <Press
         accessibilityRole="button"
         accessibilityLabel={language === "te" ? "Change to English" : "తెలుగు"}

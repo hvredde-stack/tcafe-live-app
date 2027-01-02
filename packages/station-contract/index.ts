@@ -1,5 +1,11 @@
 export const statusPath = "/api/station";
 export const streamPath = "/live.mp3";
+/**
+ * How far listeners are behind the studio. The station hands a player this much
+ * sound at once, so that a gap in the phone's network is not heard. The song's
+ * name on the screen waits as long (`services/api/v2/heard.ts`).
+ */
+export const HEAD_START_SECONDS = 20;
 export const schedulePath = "/api/schedule";
 export const shoutoutsPath = "/api/shoutouts";
 export const votesPath = "/api/votes";

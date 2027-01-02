@@ -69,6 +69,7 @@ const makeStyles = (theme: Theme) =>
       borderRadius: 999,
       backgroundColor: theme.subtle,
     },
+    bell: { paddingHorizontal: 0 },
     themeText: { fontFamily: bold, fontSize: 15, color: theme.text },
     // Under its button, at the right.
     menu: {
@@ -476,6 +477,17 @@ const makeStyles = (theme: Theme) =>
       lineHeight: 18,
       color: theme.muted,
     },
+    tick: {
+      width: 28,
+      height: 28,
+      borderRadius: 14,
+      borderWidth: 2,
+      borderColor: theme.muted,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    tickOn: { borderColor: theme.accent, backgroundColor: theme.accent },
+    wishHeading: { marginTop: 22 },
     talkPlay: {
       width: 44,
       height: 44,

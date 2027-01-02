@@ -1,0 +1,35 @@
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+  android:id="@android:id/background"
+  android:layout_width="match_parent"
+  android:layout_height="match_parent"
+  android:background="@drawable/live_audio_round"
+  android:clipToOutline="true"
+  android:contentDescription="@string/live_audio_station">
+  <ImageView
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:importantForAccessibility="no"
+    android:scaleType="centerCrop"
+    android:src="@drawable/live_audio_scene_small" />
+  <ImageView
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:layout_marginStart="10dp"
+    android:layout_marginTop="14dp"
+    android:layout_marginEnd="34dp"
+    android:layout_marginBottom="12dp"
+    android:importantForAccessibility="no"
+    android:scaleType="fitCenter"
+    android:src="@drawable/live_audio_chai" />
+  <ImageButton
+    android:id="@+id/live_audio_button"
+    android:layout_width="52dp"
+    android:layout_height="52dp"
+    android:layout_gravity="bottom|end"
+    android:layout_margin="10dp"
+    android:background="@drawable/live_audio_button"
+    android:contentDescription="@string/live_audio_play"
+    android:padding="12dp"
+    android:scaleType="fitCenter"
+    android:src="@drawable/live_audio_play" />
+</FrameLayout>

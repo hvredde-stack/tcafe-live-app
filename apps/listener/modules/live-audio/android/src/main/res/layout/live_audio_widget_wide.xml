@@ -1,0 +1,72 @@
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+  android:id="@android:id/background"
+  android:layout_width="match_parent"
+  android:layout_height="match_parent"
+  android:background="@drawable/live_audio_round"
+  android:clipToOutline="true">
+  <ImageView
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:importantForAccessibility="no"
+    android:scaleType="centerCrop"
+    android:src="@drawable/live_audio_scene_wide" />
+  <ImageView
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:importantForAccessibility="no"
+    android:src="@drawable/live_audio_shade" />
+  <LinearLayout
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:gravity="center_vertical"
+    android:orientation="horizontal"
+    android:paddingStart="8dp"
+    android:paddingEnd="16dp">
+    <ImageView
+      android:layout_width="0dp"
+      android:layout_height="match_parent"
+      android:layout_marginTop="10dp"
+      android:layout_marginBottom="10dp"
+      android:layout_weight="2"
+      android:importantForAccessibility="no"
+      android:scaleType="fitCenter"
+      android:src="@drawable/live_audio_chai" />
+    <LinearLayout
+      android:layout_width="0dp"
+      android:layout_height="wrap_content"
+      android:layout_marginStart="10dp"
+      android:layout_marginEnd="10dp"
+      android:layout_weight="3"
+      android:orientation="vertical">
+      <TextView
+        android:id="@+id/live_audio_title"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:ellipsize="end"
+        android:maxLines="2"
+        android:text="@string/live_audio_station"
+        android:textColor="#fffaf5"
+        android:textSize="18sp"
+        android:textStyle="bold" />
+      <TextView
+        android:id="@+id/live_audio_line"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="2dp"
+        android:ellipsize="end"
+        android:maxLines="1"
+        android:text="@string/live_audio_idle_telugu"
+        android:textColor="#ffd992"
+        android:textSize="14sp" />
+    </LinearLayout>
+    <ImageButton
+      android:id="@+id/live_audio_button"
+      android:layout_width="56dp"
+      android:layout_height="56dp"
+      android:background="@drawable/live_audio_button"
+      android:contentDescription="@string/live_audio_play"
+      android:padding="13dp"
+      android:scaleType="fitCenter"
+      android:src="@drawable/live_audio_play" />
+  </LinearLayout>
+</FrameLayout>

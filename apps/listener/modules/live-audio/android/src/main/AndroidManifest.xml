@@ -34,6 +34,21 @@
         <action android:name="android.media.browse.MediaBrowserService" />
       </intent-filter>
     </service>
+    <!-- Notifications from the station. No address before the listener wants one. -->
+    <meta-data
+      android:name="firebase_messaging_auto_init_enabled"
+      android:value="false" />
+    <meta-data
+      android:name="com.google.firebase.messaging.default_notification_icon"
+      android:resource="@drawable/live_audio_icon" />
+    <meta-data
+      android:name="com.google.firebase.messaging.default_notification_channel_id"
+      android:value="shows" />
+    <service android:name=".PushService" android:exported="false">
+      <intent-filter>
+        <action android:name="com.google.firebase.MESSAGING_EVENT" />
+      </intent-filter>
+    </service>
     <receiver android:name=".AlarmReceiver" android:exported="false">
       <intent-filter>
         <action android:name="android.intent.action.BOOT_COMPLETED" />
@@ -42,6 +57,28 @@
         <action android:name="android.intent.action.TIMEZONE_CHANGED" />
         <action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED" />
       </intent-filter>
+    </receiver>
+    <receiver
+      android:name=".SmallRadioWidget"
+      android:exported="false"
+      android:label="@string/live_audio_widget_small">
+      <intent-filter>
+        <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+      </intent-filter>
+      <meta-data
+        android:name="android.appwidget.provider"
+        android:resource="@xml/live_audio_widget_small" />
+    </receiver>
+    <receiver
+      android:name=".WideRadioWidget"
+      android:exported="false"
+      android:label="@string/live_audio_widget_wide">
+      <intent-filter>
+        <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+      </intent-filter>
+      <meta-data
+        android:name="android.appwidget.provider"
+        android:resource="@xml/live_audio_widget_wide" />
     </receiver>
   </application>
 </manifest>

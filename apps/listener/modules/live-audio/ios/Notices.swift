@@ -1,7 +1,7 @@
 import UserNotifications
 
-/// Notifications the app shows by itself, so they need no push server. The app
-/// has to be running: open, or playing in the background.
+/// Notifications on this phone: those the app shows by itself while it runs, and
+/// what iOS says about those that came from the station.
 final class Notices: NSObject, UNUserNotificationCenterDelegate {
   static let shared = Notices()
 
@@ -31,5 +31,18 @@ final class Notices: NSObject, UNUserNotificationCenterDelegate {
     withCompletionHandler done: @escaping (UNNotificationPresentationOptions) -> Void
   ) {
     done([.banner, .list])
+  }
+
+  // One from the station says "tap to listen".
+  func userNotificationCenter(
+    _ center: UNUserNotificationCenter,
+    didReceive response: UNNotificationResponse,
+    withCompletionHandler done: @escaping () -> Void
+  ) {
+    let pressed = response.actionIdentifier == UNNotificationDefaultActionIdentifier
+    if pressed, response.notification.request.trigger is UNPushNotificationTrigger {
+      DispatchQueue.main.async { LivePlayer.shared.start() }
+    }
+    done()
   }
 }

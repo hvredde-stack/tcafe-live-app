@@ -184,8 +184,8 @@ class LivePlayer private constructor(private val context: Context) :
       })
   }
 
-  /** Play, pressed on the lock screen or in the car. */
-  private fun start() {
+  /** Play, pressed on the lock screen, in the car or on a notification. */
+  fun start() {
     if (wanted) return
     url?.let { return play(it) }
     requested = true
@@ -476,6 +476,7 @@ class LivePlayer private constructor(private val context: Context) :
   fun describe(title: String, artist: String, show: String) {
     metadata = describing(title, artist, show)
     invalidateState()
+    tellWidgets()
     songChanged?.invoke()
   }
 
@@ -493,6 +494,7 @@ class LivePlayer private constructor(private val context: Context) :
   fun dress(next: CarDetails) {
     val repaint = next.pictureKey != details.pictureKey
     details = next
+    tellWidgets()
     songChanged?.invoke()
     if (!repaint) return
     painter.execute {
@@ -603,10 +605,26 @@ class LivePlayer private constructor(private val context: Context) :
     if (wanted && exo.isPlaying && share < 1f && fading == null)
       fadeTo(1f, if (waking) WAKE_MS else FADE_IN_MS)
     invalidateState()
+    tellWidgets()
     watcher?.changed(snapshot())
     if (requested || (wanted && !interrupted)) {
       handler.postDelayed(report, if (exo.currentPosition < 1000) 250 else 1000)
     }
+  }
+
+  /** Only when the words change: this is called every second. */
+  private fun tellWidgets() {
+    val on = wanted || requested
+    // The first name is only the station's, until the app has read the song.
+    val known = on && url != null
+    val now = WidgetWords(
+      on,
+      if (known) metadata.title?.toString() else null,
+      if (known) details.show.ifEmpty { metadata.artist?.toString() } else null
+    )
+    if (now == words) return
+    words = now
+    RadioWidget.refresh(context, now)
   }
 
   // What the lock screen and notification see. It stays "buffering" between
@@ -723,6 +741,10 @@ class LivePlayer private constructor(private val context: Context) :
         Player.COMMAND_GET_METADATA
       )
       .build()
+
+    /** What the home screen shows. A new process has not played anything. */
+    var words = WidgetWords(false, null, null)
+      private set
 
     private var instance: LivePlayer? = null
 

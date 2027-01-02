@@ -12,6 +12,7 @@
 //   curl "http://127.0.0.1:8099/set?crowd=1240"     pretend that many listen
 //   curl "http://127.0.0.1:8099/set?sky=rain&much=3&wind=45"  the weather; also
 //                          sky=snow, fog, clear…, celsius=31, white=true
+//   curl "http://127.0.0.1:8099/set?push=test"      notifications: on, test, off
 //   curl "http://127.0.0.1:8099/log"                what the app asked for
 import { spawn, spawnSync } from "node:child_process";
 import { createServer } from "node:http";
@@ -29,7 +30,7 @@ const songs = [
 ];
 const state = { live: true, stream: "ok", api: true, song: 0, crowd: 0 };
 const numbers = ["song", "crowd", "much", "wind", "celsius"];
-const words = ["stream", "message", "sky"];
+const words = ["stream", "message", "sky", "push"];
 // Three talks to hear again; the last one has no sound.
 const talks = [
   ["1".repeat(32), "గోదావరి గట్టు మీద ఒక రోజు", "Gowri & Obulesu", 0, 20],
@@ -129,6 +130,32 @@ createServer((request, response) => {
           },
         }),
       );
+    });
+  }
+  if (url.pathname === "/api/push" && request.method === "GET")
+    return json(response, {
+      mode: state.push ?? "on",
+      shows: [
+        ["ఆదివారం భక్తి", [0], 6, ["Muniraju", "Manjula"]],
+        [
+          "ఫిల్టర్ కాఫీ ఎక్స్‌ప్రెస్",
+          [1, 2, 3, 4, 5],
+          7,
+          ["RJ Nitya", "Sunny"],
+        ],
+        ["The Long Way Home With Songs", [1, 3, 6], 17, ["Gowri", "Obulesu"]],
+      ].map(([title, days, startHour, hosts]) => ({
+        ...{ title, days, startHour, hosts },
+      })),
+      hosts: ["Muniraju", "Manjula", "RJ Nitya", "Sunny", "Gowri", "Obulesu"],
+    });
+  if (url.pathname === "/api/push") {
+    let body = "";
+    request.on("data", (chunk) => (body += chunk));
+    return request.on("end", () => {
+      note(`push ${body}`);
+      if (!state.api) return response.writeHead(503).end();
+      json(response, { on: true, code: "abcd1234" });
     });
   }
   if (url.pathname === "/api/shoutouts/test-message")

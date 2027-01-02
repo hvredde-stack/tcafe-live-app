@@ -54,11 +54,16 @@ export declare class LiveAudio extends NativeModule<{
   allowNotices(): Promise<boolean>;
   notify(title: string, body: string): void;
   /**
-   * Roughly where the phone is. An iPhone asks the listener itself and may say
-   * "refused"; Android asks with PermissionsAndroid.
+   * Where Apple or Google brings a notification to this phone; "" when it has
+   * no such place. Pressing one that came that way plays the radio.
    */
-  /** An iPhone asks the listener only with `ask`; Android asks before this. */
-  place(ask: boolean): Promise<Found>;
+  pushAddress(): Promise<string>;
+  /**
+   * Roughly where the phone is. An iPhone asks the listener itself, only with
+   * `ask`, and may say "refused". Android asks before this, with
+   * PermissionsAndroid, and says "off" when its settings are in the way.
+   */
+  place(ask: boolean): Promise<Found | "off">;
   setNowPlaying(title: string, artist: string, show: string): void;
   /** The show, its picture and the thumbs in the car. */
   setDetails(details: CarDetails): void;

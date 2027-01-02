@@ -13,18 +13,30 @@ import kotlin.concurrent.thread
 
 /** Roughly where the phone is, once, and the name of the city. */
 object Whereabouts {
+  /** A city is still right after this time, for most journeys. */
+  private const val RECENT_MS = 2 * 3_600_000L
+
+  /** Answers "off" when the phone cannot say; its settings can change that. */
   // The app asks for the permission first; without it Android throws.
   @SuppressLint("MissingPermission")
-  fun find(context: Context, answer: (Map<String, Any?>?) -> Unit) {
+  fun find(context: Context, answer: (Any?) -> Unit) {
     val found = { at: Location? -> if (at == null) answer(null) else name(context, at, answer) }
     try {
       val manager = context.getSystemService(LocationManager::class.java)
+      val on = manager.getProviders(true)
+      val recent = {
+        on.mapNotNull { manager.getLastKnownLocation(it) }
+          .filter { System.currentTimeMillis() - it.time < RECENT_MS }
+          .maxByOrNull { it.time }
+      }
       val provider = LocationManager.NETWORK_PROVIDER
-      if (provider !in manager.getProviders(true)) return answer(null)
+      // Missing when "Location Accuracy" is off. Android does not switch the
+      // satellites on for a rough place, so only what it already knows is left.
+      if (provider !in on) return recent()?.let(found) ?: answer("off")
       // Android gives up by itself after about half a minute.
       if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R)
-        manager.getCurrentLocation(provider, null, context.mainExecutor) { found(it) }
-      else found(manager.getLastKnownLocation(provider))
+        manager.getCurrentLocation(provider, null, context.mainExecutor) { found(it ?: recent()) }
+      else found(recent())
     } catch (_: SecurityException) {
       answer(null)
     }

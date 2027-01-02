@@ -22,6 +22,10 @@ jobs:
       BUILD_NUMBER: ${{ github.run_number }}
       APPLE_TEAM: ${{ vars.APPLE_TEAM }}
       APPLE_PROFILE: ${{ vars.APPLE_PROFILE }}
+      # Empty until apple-signing.mjs has run again: then the app is built
+      # without its widget and without notifications.
+      APPLE_WIDGET_PROFILE: ${{ vars.APPLE_WIDGET_PROFILE }}
+      PUSH: ${{ vars.APPLE_PUSH }}
     defaults:
       run:
         working-directory: apps/listener
@@ -42,6 +46,7 @@ jobs:
           CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
           CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
           PROFILE: ${{ secrets.APPLE_PROFILE_FILE }}
+          WIDGET_PROFILE: ${{ secrets.APPLE_WIDGET_PROFILE_FILE }}
         run: |
           keychain="$RUNNER_TEMP/signing.keychain-db"
           password=$(openssl rand -hex 20)
@@ -59,6 +64,9 @@ jobs:
             "$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles"; do
             mkdir -p "$folder"
             echo "$PROFILE" | base64 --decode > "$folder/tcafe.mobileprovision"
+            if [ -n "$WIDGET_PROFILE" ]; then
+              echo "$WIDGET_PROFILE" | base64 --decode > "$folder/tcafe-widget.mobileprovision"
+            fi
           done
       - name: Build
         run: |
@@ -68,7 +76,10 @@ jobs:
             > "$RUNNER_TEMP/xcodebuild.log" 2>&1 \
             || { grep -E "error:" "$RUNNER_TEMP/xcodebuild.log" | sort -u | head -40; tail -20 "$RUNNER_TEMP/xcodebuild.log"; exit 1; }
           app=$(ls -d "$RUNNER_TEMP"/TCafeLive.xcarchive/Products/Applications/*.app)
-          codesign -d --entitlements - --xml "$app" | grep -q "com.apple.developer.carplay-audio"
+          codesign -d --entitlements - --xml "$app" > "$RUNNER_TEMP/allowed.xml"
+          grep -q "com.apple.developer.carplay-audio" "$RUNNER_TEMP/allowed.xml"
+          if [ "$PUSH" = 1 ]; then grep -q "aps-environment" "$RUNNER_TEMP/allowed.xml"; fi
+          if [ -n "$APPLE_WIDGET_PROFILE" ]; then test -d "$app/PlugIns/TCafeWidget.appex"; fi
       - name: Send
         env:
           KEY: ${{ secrets.APPLE_API_KEY }}
@@ -76,6 +87,10 @@ jobs:
           ISSUER: ${{ secrets.APPLE_API_ISSUER }}
         run: |
           echo "$KEY" > "$RUNNER_TEMP/key.p8"
+          widget=""
+          if [ -n "$APPLE_WIDGET_PROFILE" ]; then
+            widget="<key>org.liveradio.listener.widget</key><string>$APPLE_WIDGET_PROFILE</string>"
+          fi
           cat > "$RUNNER_TEMP/export.plist" <<PLIST
           <?xml version="1.0" encoding="UTF-8"?>
           <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -86,7 +101,7 @@ jobs:
             <key>teamID</key><string>$APPLE_TEAM</string>
             <key>manageAppVersionAndBuildNumber</key><false/>
             <key>provisioningProfiles</key>
-            <dict><key>org.liveradio.listener</key><string>$APPLE_PROFILE</string></dict>
+            <dict><key>org.liveradio.listener</key><string>$APPLE_PROFILE</string>$widget</dict>
           </dict></plist>
           PLIST
           xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/TCafeLive.xcarchive" \

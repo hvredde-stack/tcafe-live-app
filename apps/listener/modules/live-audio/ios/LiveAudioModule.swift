@@ -70,6 +70,10 @@ public class LiveAudioModule: Module {
       Notices.shared.show(title: title, body: body)
     }
 
+    AsyncFunction("pushAddress") { (promise: Promise) in
+      Push.address { promise.resolve($0) }
+    }.runOnQueue(.main)
+
     Function("alarmState") { () -> String in WakeUp.state }
     Function("allowAlarms") { self.onMain { WakeUp.openSettings() } }
     AsyncFunction("setAlarm") { () async -> Bool in

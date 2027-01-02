@@ -22,6 +22,7 @@ const telugu = {
   "The station is off air.": "స్టేషన్ ఇప్పుడు ఆఫ్‌లో ఉంది.",
   "Short Station Break": "చిన్న బ్రేక్",
   "On the microphone": "మైక్ దగ్గర",
+  Advertisement: "ప్రకటన",
   "Telugu Radio": "తెలుగు రేడియో",
   "with {host}": "{host}",
   "{count} listening with you": "మీతో పాటు {count} మంది వింటున్నారు",
@@ -139,6 +140,35 @@ const telugu = {
     "మీరు అడిగిన పాట రేడియోలో వస్తుంది. వింటూ ఉండండి!",
   "Your dedication was picked for the radio. Keep listening!":
     "మీ డెడికేషన్ రేడియోలో వస్తుంది. వింటూ ఉండండి!",
+
+  // What the phone tells about
+  Notifications: "నోటిఫికేషన్లు",
+  "Choose what you like and your phone tells you when it starts: at most once a day, and never between 10 PM and 6 AM.":
+    "నచ్చినవి ఎంచుకోండి, మొదలవగానే మీ ఫోన్ చెప్తుంది. రోజుకి ఒక్కసారికి మించి రాదు, రాత్రి 10 నుంచి ఉదయం 6 వరకు అసలు రాదు.",
+  "The shows could not be loaded. Please try again later.":
+    "షోల లిస్ట్ రాలేదు. కాసేపాగి మళ్ళీ చూడండి.",
+  "Notifications start soon. What you choose is kept.":
+    "నోటిఫికేషన్లు త్వరలో మొదలవుతాయి. మీరు ఎంచుకున్నవి గుర్తుంటాయి.",
+  "There is no connection now. Your choice is kept and sent the next time you open the app.":
+    "ఇప్పుడు నెట్ అందడం లేదు. మీరు ఎంచుకున్నది గుర్తుంటుంది, మళ్ళీ యాప్ తెరిచినప్పుడు మాకు చేరుతుంది.",
+  "Your phone does not allow notifications from TCafe Live. You can change that in its settings.":
+    "TCafe Live నోటిఫికేషన్లకి మీ ఫోన్ ఒప్పుకోవడం లేదు. ఫోన్ సెట్టింగ్స్‌లో మార్చొచ్చు.",
+  "Your phone could not turn on notifications now. Please check the internet and try again.":
+    "నోటిఫికేషన్లు ఇప్పుడు ఆన్ అవ్వలేదు. నెట్ ఉందేమో చూసి మళ్ళీ ప్రయత్నించండి.",
+  "Open the phone’s settings": "ఫోన్ సెట్టింగ్స్ తెరవండి",
+  "Festivals and special shows": "పండగలు, ప్రత్యేక షోలు",
+  "Sankranti, Ugadi and days like these, and now and then news from us":
+    "సంక్రాంతి, ఉగాది లాంటి రోజుల్లో, అప్పుడప్పుడు మా కబుర్లు",
+  Shows: "షోలు",
+  RJs: "ఆర్జేలు",
+  "This phone: {code}": "ఈ ఫోన్ కోడ్: {code}",
+  Sun: "ఆది",
+  Mon: "సోమ",
+  Tue: "మంగళ",
+  Wed: "బుధ",
+  Thu: "గురు",
+  Fri: "శుక్ర",
+  Sat: "శని",
 
   // The RJs' talks again
   "Hear the RJs again": "ఆర్జేల కబుర్లు మళ్ళీ వినండి",

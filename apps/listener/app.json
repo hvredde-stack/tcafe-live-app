@@ -97,6 +97,7 @@
     },
     "plugins": [
       "./plugins/iphone.cjs",
+      "./plugins/android-push.cjs",
       [
         "expo-splash-screen",
         {
