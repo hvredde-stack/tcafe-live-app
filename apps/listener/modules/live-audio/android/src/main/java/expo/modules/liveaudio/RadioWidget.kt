@@ -1,5 +1,6 @@
 package expo.modules.liveaudio
 
+import android.app.ActivityManager
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
@@ -8,6 +9,7 @@ import android.content.Context
 import android.content.Intent
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.widget.RemoteViews
 import androidx.core.content.ContextCompat
 import androidx.media3.session.MediaController
@@ -80,21 +82,39 @@ abstract class RadioWidget(private val layout: Int) : AppWidgetProvider() {
     if (LivePlayer.words.on) return LivePlayer.get(app).pause("listener")
     (app as? ReactApplication)?.reactHost?.start()
     val waiting = goAsync()
+    val hand = Handler(Looper.getMainLooper())
+    val began = SystemClock.uptimeMillis()
     val service = SessionToken(app, ComponentName(app, LiveAudioService::class.java))
     val controller = MediaController.Builder(app, service).buildAsync()
     controller.addListener(
       { runCatching { controller.get().play() } }, ContextCompat.getMainExecutor(app)
     )
-    // Long enough for the service to stand on its own.
-    Handler(Looper.getMainLooper()).postDelayed({
-      MediaController.releaseFuture(controller)
-      waiting.finish()
-    }, START_MS)
+    // Android brings the next press only after this one is finished. So it ends
+    // as soon as the service stands on its own, or pause would have to wait.
+    hand.post(object : Runnable {
+      override fun run() {
+        val late = SystemClock.uptimeMillis() - began > START_MS
+        if (!late && !standsAlone(app)) {
+          hand.postDelayed(this, LOOK_MS)
+          return
+        }
+        waiting.finish()
+      }
+    })
+    hand.postDelayed({ MediaController.releaseFuture(controller) }, START_MS)
   }
+
+  /** Since Android 8 an app is told only about its own services. */
+  @Suppress("DEPRECATION")
+  private fun standsAlone(app: Context) =
+    (app.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager)
+      .getRunningServices(Int.MAX_VALUE)
+      .any { it.foreground && it.service.className == LiveAudioService::class.java.name }
 
   companion object {
     private const val PRESS = "org.liveradio.listener.PRESS"
     private const val START_MS = 8000L
+    private const val LOOK_MS = 100L
 
     /** The app's language, chosen in the app: Telugu unless it says English. */
     private fun english(context: Context) =

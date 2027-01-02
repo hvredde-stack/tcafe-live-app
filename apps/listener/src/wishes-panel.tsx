@@ -1,7 +1,8 @@
 import { useContext, useEffect, useState, useSyncExternalStore } from "react";
-import { ActivityIndicator, Linking, View } from "react-native";
+import { ActivityIndicator, Animated, Linking, View } from "react-native";
 import Svg, { Path } from "react-native-svg";
 import { Label, Look, Words } from "./look";
+import { useMotion } from "./motion";
 import { Press } from "./press";
 import { Privacy } from "./privacy";
 import { Sheet } from "./sheet";
@@ -11,7 +12,7 @@ import type { Phrase, Translate } from "./words";
 
 type Keeper = ReturnType<typeof createWishes>;
 
-/** Which shows and RJs the phone tells about when they start. */
+/** What the phone tells about: everything, or single shows and RJs. */
 export function WishesPanel({
   open,
   onClose,
@@ -59,21 +60,10 @@ function Choices({ keeper }: { keeper: Keeper }) {
   const problem = problems[outcome];
   return (
     <>
-      <Label
-        style={styles.sheetNote}
-        live
-        text={t(
-          missing
-            ? "The shows could not be loaded. Please try again later."
-            : "Choose what you like and your phone tells you when it starts: at most once a day, and never between 10 PM and 6 AM.",
-        )}
+      <All
+        on={wishes.all}
+        onPress={() => choose({ ...wishes, all: !wishes.all })}
       />
-      {offer && !offer.on ? (
-        <Label
-          style={styles.sheetNote}
-          text={t("Notifications start soon. What you choose is kept.")}
-        />
-      ) : null}
       {problem ? <Label style={styles.problem} text={t(problem)} live /> : null}
       {outcome === "refused" ? (
         <Press
@@ -87,54 +77,35 @@ function Choices({ keeper }: { keeper: Keeper }) {
           />
         </Press>
       ) : null}
+      {offer && !offer.on ? (
+        <Label
+          style={styles.sheetNote}
+          text={t("Notifications start soon. What you choose is kept.")}
+        />
+      ) : null}
+      <Label
+        style={styles.sheetNote}
+        text={t(
+          "At most one a day, and now and then news from us as well. Nothing between 10 PM and 6 AM.",
+        )}
+      />
+      {wishes.all ? (
+        <Label
+          style={styles.sheetNote}
+          text={t(
+            "Want to hear about one show or RJ only? Turn this off and choose.",
+          )}
+        />
+      ) : null}
       {offer ? (
-        <>
-          <Row
-            title={t("Festivals and special shows")}
-            more={t(
-              "Sankranti, Ugadi and days like these, and now and then news from us",
-            )}
-            on={wishes.special}
-            onPress={() => choose({ ...wishes, special: !wishes.special })}
-          />
-          <Heading text={t("Shows")} />
-          {offer.shows.map(({ title, days, startHour, hosts }) => (
-            <Row
-              key={title}
-              title={title}
-              more={[daysText(days, t), shownStart(startHour), hosts.join(", ")]
-                .filter(Boolean)
-                .join(" · ")}
-              on={wishes.shows.includes(title)}
-              onPress={() =>
-                choose({ ...wishes, shows: turnedOver(wishes.shows, title) })
-              }
-            />
-          ))}
-          <Heading text={t("RJs")} />
-          <View style={styles.kinds}>
-            {offer.hosts.map((name) => {
-              const on = wishes.hosts.includes(name);
-              return (
-                <Press
-                  key={name}
-                  accessibilityRole="switch"
-                  accessibilityState={{ checked: on }}
-                  style={[styles.kind, on && styles.kindOn]}
-                  onPress={() =>
-                    choose({ ...wishes, hosts: turnedOver(wishes.hosts, name) })
-                  }
-                >
-                  <Label
-                    style={[styles.kindText, on && styles.kindTextOn]}
-                    text={name}
-                  />
-                </Press>
-              );
-            })}
-          </View>
-        </>
-      ) : missing ? null : (
+        <Single {...{ wishes, choose, offer }} />
+      ) : missing ? (
+        <Label
+          live
+          style={styles.sheetNote}
+          text={t("The shows could not be loaded. Please try again later.")}
+        />
+      ) : (
         <ActivityIndicator color={theme.accent} />
       )}
       {code ? (
@@ -142,6 +113,118 @@ function Choices({ keeper }: { keeper: Keeper }) {
       ) : null}
       <Privacy />
     </>
+  );
+}
+
+/** The one switch that most listeners need. */
+function All({ on, onPress }: { on: boolean; onPress: () => void }) {
+  const { theme, styles, t } = useContext(Look);
+  const motion = useMotion();
+  const [side] = useState(() => new Animated.Value(Number(on)));
+  useEffect(() => {
+    const toValue = Number(on);
+    if (!motion) return side.setValue(toValue);
+    Animated.timing(side, {
+      ...{ toValue, duration: 160, useNativeDriver: true },
+    }).start();
+  }, [on, motion, side]);
+  const title = t("All notifications");
+  const more = t("The day’s first show, festivals and news");
+  return (
+    <Press
+      accessibilityRole="switch"
+      accessibilityLabel={`${title}. ${more}`}
+      accessibilityState={{ checked: on }}
+      onPress={onPress}
+      style={[styles.all, on && { borderColor: theme.accent }]}
+    >
+      <View style={styles.talkWords}>
+        <Label text={title} style={styles.allTitle} />
+        <Label text={more} style={styles.talkMore} />
+      </View>
+      <View style={[styles.switch, on && { backgroundColor: theme.accent }]}>
+        <Animated.View
+          style={[
+            styles.knob,
+            on && { backgroundColor: theme.base },
+            {
+              transform: [
+                {
+                  translateX: side.interpolate({
+                    ...{ inputRange: [0, 1], outputRange: [0, 20] },
+                  }),
+                },
+              ],
+            },
+          ]}
+        />
+      </View>
+    </Press>
+  );
+}
+
+/** Festivals, single shows and RJs. They rest while all of them are on. */
+function Single({
+  wishes,
+  choose,
+  offer,
+}: {
+  wishes: Wishes;
+  choose: (next: Wishes) => void;
+  offer: Offer;
+}) {
+  const { styles, t } = useContext(Look);
+  const { all, special, shows, hosts } = wishes;
+  const pick = (next: Partial<Wishes>) => choose({ ...wishes, ...next });
+  return (
+    <View
+      style={all && styles.faint}
+      pointerEvents={all ? "none" : "auto"}
+      accessibilityElementsHidden={all}
+      importantForAccessibility={all ? "no-hide-descendants" : "auto"}
+    >
+      <Row
+        title={t("Festivals and special days")}
+        more={t("Sankranti, Ugadi and days like these")}
+        on={all || special}
+        onPress={() => pick({ special: !special })}
+      />
+      <Heading text={t("Shows")} />
+      {offer.shows.map((show) => (
+        <Row
+          key={show.title}
+          title={show.title}
+          more={[
+            ...[daysText(show.days, t), shownStart(show.startHour)],
+            show.hosts.join(", "),
+          ]
+            .filter(Boolean)
+            .join(" · ")}
+          on={all || shows.includes(show.title)}
+          onPress={() => pick({ shows: turnedOver(shows, show.title) })}
+        />
+      ))}
+      <Heading text={t("RJs")} />
+      <View style={styles.kinds}>
+        {offer.hosts.map((name) => {
+          const on = all || hosts.includes(name);
+          return (
+            <Press
+              key={name}
+              accessibilityRole="switch"
+              accessibilityState={{ checked: on }}
+              style={[styles.kind, on && styles.kindOn]}
+              onPress={() => pick({ hosts: turnedOver(hosts, name) })}
+            >
+              <Label
+                style={[styles.kindText, on && styles.kindTextOn]}
+                text={name}
+              />
+            </Press>
+          );
+        })}
+      </View>
+    </View>
   );
 }
 

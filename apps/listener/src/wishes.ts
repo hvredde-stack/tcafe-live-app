@@ -4,10 +4,15 @@ export interface Wishes {
   shows: string[];
   /** Names of RJs. */
   hosts: string[];
-  /** Festivals and special shows. */
+  /** Festivals and special days. */
   special: boolean;
+  /** Everything. What is chosen above rests, and counts again without it. */
+  all: boolean;
 }
-export const noWishes: Wishes = { shows: [], hosts: [], special: false };
+export const noWishes: Wishes = {
+  ...{ shows: [], hosts: [], special: false },
+  all: false,
+};
 
 export interface OfferedShow {
   title: string;
@@ -62,7 +67,7 @@ export function parseWishes(saved: string | null): Wishes {
     const kept = JSON.parse(saved ?? "") as Partial<Wishes> | null;
     return {
       ...{ shows: names(kept?.shows), hosts: names(kept?.hosts) },
-      special: kept?.special === true,
+      ...{ special: kept?.special === true, all: kept?.all === true },
     };
   } catch {
     return noWishes;
@@ -88,8 +93,12 @@ export function parseOffer(value: unknown): Offer {
   return { on: mode === "on", shows: known, hosts: names(hosts) };
 }
 
-export const wantsAny = ({ shows, hosts, special }: Wishes) =>
-  special || shows.length > 0 || hosts.length > 0;
+export const wantsAny = ({ shows, hosts, special, all }: Wishes) =>
+  all || special || shows.length > 0 || hosts.length > 0;
+
+/** An older station knows no `all`; it then sends festivals and its news. */
+const toTell = (wishes: Wishes): Wishes =>
+  wishes.all ? { ...noWishes, special: true, all: true } : wishes;
 
 /** The same press chooses and takes back. */
 export const turnedOver = (list: string[], name: string) =>
@@ -130,7 +139,7 @@ export function createWishes({
       if (!token) return "no-address";
       try {
         const reply = (await request(PATH, {
-          ...{ token, platform, language: language(), ...wishes },
+          ...{ token, platform, language: language(), ...toTell(wishes) },
           zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
         })) as { code?: unknown };
         code = typeof reply.code === "string" ? reply.code : "";

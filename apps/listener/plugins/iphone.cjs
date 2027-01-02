@@ -64,7 +64,7 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     listen(contexts)
   }
 
-  /// The widget was pressed: it opens live-radio://listen.
+  /// The widget was pressed, before iOS 17: it opens live-radio://listen.
   private func listen(_ contexts: Set<UIOpenURLContext>) {
     if contexts.contains(where: { $0.url.host == "listen" }) { WakeUp.listen() }
   }
@@ -77,7 +77,7 @@ extension AppDelegate {
       withModuleName: "main", in: window, launchOptions: nil)
   }
 
-  /// CarPlayScene opened the app; the phone's scene takes this window later.
+  /// CarPlayScene or the widget's button opened the app; the phone's scene takes this window later.
   @objc func startWithoutScreen() {
     if window == nil { start(in: UIWindow(frame: UIScreen.main.bounds)) }
   }
@@ -109,6 +109,24 @@ class TCafeListenButton: NSObject, ListenButton {
 }
 `;
 
+// The widget's button. iOS runs it in the app, which may be closed: so it stands
+// here, and widget/TCafeWidget.swift only names it. Both must have this name.
+const widgetButton = `
+// The widget's button, from plugins/iphone.cjs
+@available(iOS 17.0, *)
+struct PressRadio: AudioPlaybackIntent {
+  static let title: LocalizedStringResource = "Play or pause TCafe Live"
+  static let isDiscoverable = false
+
+  @MainActor
+  func perform() async throws -> some IntentResult {
+    let app = UIApplication.shared.delegate as? AppDelegate
+    await RadioButton.press { app?.startWithoutScreen() }
+    return .result()
+  }
+}
+`;
+
 const carPlay = process.env.CARPLAY === "1";
 const push = process.env.PUSH === "1";
 
@@ -125,7 +143,8 @@ const withScene = (config) =>
           "the window in AppDelegate.swift",
         ) +
         scene +
-        listenButton;
+        listenButton +
+        widgetButton;
       file.contents =
         "import AppIntents\ninternal import LiveAudio\n" + file.contents;
       return config;

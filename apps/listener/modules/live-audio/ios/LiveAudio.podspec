@@ -11,7 +11,7 @@ Pod::Spec.new do |s|
   s.static_framework = true
   s.dependency 'ExpoModulesCore'
   s.pod_target_xcconfig = { 'DEFINES_MODULE' => 'YES' }
-  s.frameworks = 'AVKit', 'CarPlay', 'CoreLocation', 'MediaPlayer'
+  s.frameworks = 'AVKit', 'CarPlay', 'CoreLocation', 'MediaPlayer', 'WidgetKit'
   # Not there before iOS 26, 16.1 and 16: see WakeUp.swift.
   s.weak_frameworks = 'AlarmKit', 'ActivityKit', 'AppIntents'
   s.source_files = '*.swift'

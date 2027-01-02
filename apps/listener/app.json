@@ -3,7 +3,7 @@
     "name": "TCafe Live",
     "slug": "live-radio",
     "scheme": "live-radio",
-    "version": "1.4.0",
+    "version": "1.4.1",
     "orientation": "portrait",
     "userInterfaceStyle": "dark",
     "backgroundColor": "#1a1020",
@@ -18,7 +18,7 @@
     },
     "android": {
       "package": "org.liveradio.listener",
-      "versionCode": 8,
+      "versionCode": 10,
       "adaptiveIcon": {
         "foregroundImage": "./assets/icon-foreground.png",
         "backgroundColor": "#ffffff"

@@ -89,6 +89,7 @@ final class LivePlayer {
     watchPhone()
     prepareLockScreen()
     describe(title: "TCafe Live", artist: "", show: "Telugu Radio")
+    RadioButton.show(false)
   }
 
   // MARK: What the app asks for
@@ -121,6 +122,23 @@ final class LivePlayer {
   }
 
   var isWanted: Bool { wanted || requested }
+
+  /// Play was pressed and the app's shared code has not answered yet.
+  var isAsking: Bool { requested }
+
+  /// What the widget's button shows: silent for a call, it means "play".
+  private var isOn: Bool { talk?.playing ?? (isWanted && !interrupted) }
+
+  /// The widget's button.
+  func toggle() {
+    if let talk {
+      if talk.playing { pauseTalk() } else { resumeTalk() }
+    } else if isOn {
+      pause(.listener)
+    } else {
+      start()
+    }
+  }
 
   var song: (title: String, artist: String) {
     (
@@ -239,6 +257,7 @@ final class LivePlayer {
     talkReport?.cancel()
     talkReport = nil
     guard let talk else { return }
+    RadioButton.show(isOn)
     let at = teller.currentTime().seconds
     let long = teller.currentItem?.duration.seconds ?? 0
     let sounding = teller.timeControlStatus == .playing
@@ -450,6 +469,7 @@ final class LivePlayer {
   private func publish() {
     report?.cancel()
     report = nil
+    RadioButton.show(isOn)
     showOnLockScreen()
     let now = snapshot()
     changed?(now.mapValues { Optional($0) })
@@ -552,6 +572,8 @@ final class LivePlayer {
       if player.wanted { player.lost() }
     }
     on(UIApplication.didBecomeActiveNotification) { player, _ in player.returned() }
+    // Closed by hand while it plays: the widget must not go on saying "pause".
+    on(UIApplication.willTerminateNotification) { _, _ in RadioButton.show(false) }
 
     network.pathUpdateHandler = { [weak self] path in
       guard let self else { return }

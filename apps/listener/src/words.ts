@@ -143,8 +143,13 @@ const telugu = {
 
   // What the phone tells about
   Notifications: "నోటిఫికేషన్లు",
-  "Choose what you like and your phone tells you when it starts: at most once a day, and never between 10 PM and 6 AM.":
-    "నచ్చినవి ఎంచుకోండి, మొదలవగానే మీ ఫోన్ చెప్తుంది. రోజుకి ఒక్కసారికి మించి రాదు, రాత్రి 10 నుంచి ఉదయం 6 వరకు అసలు రాదు.",
+  "All notifications": "అన్ని నోటిఫికేషన్లు",
+  "The day’s first show, festivals and news":
+    "రోజూ మొదటి షో, పండగలు, మా కబుర్లు",
+  "At most one a day, and now and then news from us as well. Nothing between 10 PM and 6 AM.":
+    "రోజుకి ఒక్కటే వస్తుంది, అప్పుడప్పుడు దానితో పాటు మా కబురు కూడా. రాత్రి 10 నుంచి ఉదయం 6 వరకు ఏమీ రాదు.",
+  "Want to hear about one show or RJ only? Turn this off and choose.":
+    "ఒక్క షో, లేదా ఒక్క ఆర్జే గురించే కావాలా? ఇది ఆఫ్ చేసి ఎంచుకోండి.",
   "The shows could not be loaded. Please try again later.":
     "షోల లిస్ట్ రాలేదు. కాసేపాగి మళ్ళీ చూడండి.",
   "Notifications start soon. What you choose is kept.":
@@ -156,9 +161,8 @@ const telugu = {
   "Your phone could not turn on notifications now. Please check the internet and try again.":
     "నోటిఫికేషన్లు ఇప్పుడు ఆన్ అవ్వలేదు. నెట్ ఉందేమో చూసి మళ్ళీ ప్రయత్నించండి.",
   "Open the phone’s settings": "ఫోన్ సెట్టింగ్స్ తెరవండి",
-  "Festivals and special shows": "పండగలు, ప్రత్యేక షోలు",
-  "Sankranti, Ugadi and days like these, and now and then news from us":
-    "సంక్రాంతి, ఉగాది లాంటి రోజుల్లో, అప్పుడప్పుడు మా కబుర్లు",
+  "Festivals and special days": "పండగలు, ప్రత్యేక రోజులు",
+  "Sankranti, Ugadi and days like these": "సంక్రాంతి, ఉగాది లాంటి రోజుల్లో",
   Shows: "షోలు",
   RJs: "ఆర్జేలు",
   "This phone: {code}": "ఈ ఫోన్ కోడ్: {code}",
